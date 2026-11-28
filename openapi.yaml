@@ -1,0 +1,357 @@
+openapi: 3.1.0
+info:
+  title: TalkToBen API
+  version: 0.4.0
+  description: |
+    Public HTTP API for TalkToBen. The Next.js site is one client.
+    A later resume site can call the same contract.
+
+    Browser callers must send requests from the configured CORS origin.
+    Server-side callers, including Next.js Server Components, are not subject to CORS.
+
+    Chat transcripts are not stored on the server. The browser sends the
+    full session history with each POST /api/chat turn. Assistant replies
+    are grounded in approved knowledge files when the OpenAI provider is enabled.
+
+    When a visitor clicks Ask Ben, POST /api/ask-ben appends the question
+    (and AI reply) to a local JSONL log and optionally POSTs to ASK_BEN_WEBHOOK_URL.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+  - url: https://api.talktoben.ai
+    description: Production
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Liveness check
+      responses:
+        "200":
+          description: The process is serving requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /api/profile:
+    get:
+      operationId: getProfile
+      summary: Public career profile
+      description: |
+        Approved public facts about Benjamin, plus conversation starters.
+        While `placeholder` is true, the copy is sample structure, not a biography.
+        Pass `for` with a known audience id (for example `example`) to apply a
+        recruiter/company overlay: custom starters and optional headline/summary,
+        plus an `audience` object on the response. Unknown ids return the default profile.
+      parameters:
+        - name: for
+          in: query
+          required: false
+          description: Audience overlay id (lowercase slug).
+          schema:
+            type: string
+            pattern: '^[a-z][a-z0-9-]{0,62}$'
+      responses:
+        "200":
+          description: The current public profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+  /api/transcribe:
+    post:
+      operationId: postTranscribe
+      summary: Transcribe a short microphone recording
+      description: |
+        Accepts multipart form field `audio` (webm/wav/mp3/mp4/ogg) and
+        returns `{ "text": "..." }` via OpenAI Whisper when OPENAI_API_KEY
+        is configured.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [audio]
+              properties:
+                audio:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Transcript text.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text]
+                properties:
+                  text:
+                    type: string
+        "400":
+          description: Missing audio field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: Audio payload too large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Transcription provider failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Transcription is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/ask-ben:
+    post:
+      operationId: postAskBen
+      summary: Forward an unanswered visitor question to Ben
+      description: |
+        Records a question TalkToBen could not answer from the approved notes.
+        Writes a JSON line to ASK_BEN_LOG_PATH and optionally notifies
+        ASK_BEN_WEBHOOK_URL. The visitor does not need a mail client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AskBenRequest"
+      responses:
+        "202":
+          description: Question accepted for review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AskBenResponse"
+        "400":
+          description: Invalid body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Could not persist the question.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Ask Ben logging is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/chat:
+    post:
+      operationId: postChat
+      summary: Stream an assistant reply
+      description: |
+        Accepts the browser-held transcript and streams an assistant reply
+        as Server-Sent Events. The process uses OpenAI when OPENAI_API_KEY
+        is configured, otherwise a local stub Completer. The HTTP contract
+        is the same either way. Optional `audience` applies a known overlay
+        to the system prompt (emphasis only; no invented biography).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+      responses:
+        "200":
+          description: |
+            A text/event-stream body. Events are:
+
+            - `token` with `{"text":"..."}`
+            - `done` with `{}`
+            - `error` with `{"error":"..."}` if the stream is interrupted after headers are sent
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: The request failed validation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: The request body is too large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ok
+    Profile:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - displayName
+        - headline
+        - location
+        - summary
+        - photoUrl
+        - disclosure
+        - placeholder
+        - focusAreas
+        - skills
+        - starters
+        - openingMessage
+        - links
+      properties:
+        name:
+          type: string
+        displayName:
+          type: string
+          description: Short name used in the sidebar and chat labels.
+        headline:
+          type: string
+        location:
+          type: string
+        summary:
+          type: string
+        photoUrl:
+          type: string
+          description: Public URL path for the sidebar portrait image.
+        disclosure:
+          type: string
+          description: Sentence telling visitors they are talking with an AI representation.
+        placeholder:
+          type: boolean
+          description: True until the document is replaced with approved career facts.
+        focusAreas:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/FocusArea"
+        skills:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        starters:
+          type: array
+          items:
+            type: string
+          description: Optional suggested questions (UI may omit these in favor of openingMessage).
+        openingMessage:
+          type: string
+          description: Assistant greeting seeded into the chat transcript on first load.
+        links:
+          $ref: "#/components/schemas/ProfileLinks"
+        audience:
+          allOf:
+            - $ref: "#/components/schemas/AudienceMeta"
+          description: Present when `for` matched a known audience overlay.
+    AudienceMeta:
+      type: object
+      additionalProperties: false
+      required: [id, label, company]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        company:
+          type: string
+    ProfileLinks:
+      type: object
+      additionalProperties: false
+      required: [email, linkedin, github, phone, website]
+      properties:
+        email:
+          type: string
+        linkedin:
+          type: string
+        github:
+          type: string
+        phone:
+          type: string
+        website:
+          type: string
+          description: Public portfolio URL (e.g. whoisben.dev).
+    FocusArea:
+      type: object
+      additionalProperties: false
+      required: [title, detail]
+      properties:
+        title:
+          type: string
+        detail:
+          type: string
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 40
+          description: Session transcript. Roles must alternate. The last message must be from the user.
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        audience:
+          type: string
+          description: Optional audience overlay id (same as profile `for`).
+          pattern: '^[a-z][a-z0-9-]{0,62}$'
+    ChatMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    AskBenRequest:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        reply:
+          type: string
+          maxLength: 8000
+          description: The assistant reply that indicated the notes lacked an answer.
+    AskBenResponse:
+      type: object
+      additionalProperties: false
+      required: [id, message]
+      properties:
+        id:
+          type: string
+        message:
+          type: string
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string

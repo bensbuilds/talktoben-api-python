@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncIterator
+from typing import Protocol
+
+from openai import AsyncOpenAI
+
+from app.content.loader import Bundle, with_audience_guidance
+from app.models import ChatMessage, ChatRequest
+
+MAX_MESSAGES = 40
+MAX_MESSAGE_RUNES = 4000
+MAX_TOTAL_RUNES = 24_000
+
+
+class Completer(Protocol):
+    def stream(self, messages: list[ChatMessage], audience_id: str) -> AsyncIterator[dict]: ...
+
+
+def validate_chat_request(req: ChatRequest) -> None:
+    if req.audience:
+        aud = req.audience.strip()
+        if len(aud) > 64 or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in aud):
+            raise ValueError("audience is invalid")
+    if not req.messages:
+        raise ValueError("messages must not be empty")
+    if len(req.messages) > MAX_MESSAGES:
+        raise ValueError("too many messages")
+    total = 0
+    for msg in req.messages:
+        n = len(msg.content)
+        if n == 0 or n > MAX_MESSAGE_RUNES:
+            raise ValueError("message length is invalid")
+        total += n
+    if total > MAX_TOTAL_RUNES:
+        raise ValueError("transcript is too large")
+    if req.messages[-1].role != "user":
+        raise ValueError("last message must be from the user")
+
+
+class StubCompleter:
+    async def stream(self, messages: list[ChatMessage], audience_id: str) -> AsyncIterator[dict]:
+        question = next((m.content for m in reversed(messages) if m.role == "user"), "your question")
+        q = question.strip() or "your question"
+        if len(q) > 120:
+            q = q[:117] + "..."
+        reply = (
+            f'Thanks for asking about "{q}". This process is running the stub chat provider, '
+            "so the reply is canned. Set OPENAI_API_KEY to use OpenAI with Benjamin's approved career notes. "
+            "I will not invent employers, titles, or projects."
+        )
+        if audience_id:
+            reply += f' Audience overlay "{audience_id}" is set for this turn.'
+        words = reply.split(" ")
+        for i, word in enumerate(words):
+            await asyncio.sleep(0.01)
+            token = word if i == 0 else f" {word}"
+            yield {"event": "token", "data": {"text": token}}
+        yield {"event": "done", "data": {}}
+
+
+class OpenAICompleter:
+    def __init__(self, *, api_key: str, model: str, max_output_tokens: int, bundle: Bundle) -> None:
+        self._client = AsyncOpenAI(api_key=api_key)
+        self._model = model
+        self._max_output_tokens = max_output_tokens
+        self._bundle = bundle
+        self._base_prompt = bundle.knowledge.system_prompt()
+
+    async def stream(self, messages: list[ChatMessage], audience_id: str) -> AsyncIterator[dict]:
+        prompt = self._base_prompt
+        audience = self._bundle.lookup_audience(audience_id)
+        if audience:
+            prompt = with_audience_guidance(prompt, audience)
+        openai_messages = [{"role": "system", "content": prompt}]
+        openai_messages.extend({"role": m.role, "content": m.content} for m in messages)
+        stream = await self._client.chat.completions.create(
+            model=self._model,
+            messages=openai_messages,
+            max_completion_tokens=self._max_output_tokens,
+            stream=True,
+        )
+        async for chunk in stream:
+            delta = chunk.choices[0].delta.content if chunk.choices else None
+            if delta:
+                yield {"event": "token", "data": {"text": delta}}
+        yield {"event": "done", "data": {}}
+
+
+def sse_pack(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
