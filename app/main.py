@@ -72,7 +72,7 @@ async def single_origin_cors(request: Request, call_next):
                 {
                     "Access-Control-Allow-Origin": origin,
                     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-                    "Access-Control-Allow-Headers": "Content-Type,Authorization",
+                    "Access-Control-Allow-Headers": "Content-Type, Accept",
                     "Access-Control-Max-Age": "600",
                 }
             )
@@ -166,7 +166,8 @@ async def post_transcribe(audio: UploadFile = File(...)):
     settings: Settings = app.state.settings
     if not settings.openai_api_key.strip():
         raise HTTPException(status_code=503, detail="transcription is not configured")
-    raw = await audio.read()
+    # Match Go MaxBytesReader-style guard (25 MiB).
+    raw = await audio.read(25 * 1024 * 1024 + 1)
     if len(raw) > 25 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="audio payload too large")
     if not raw:

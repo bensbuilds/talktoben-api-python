@@ -1,0 +1,12 @@
+---
+description: FastAPI patterns for TalkToBen
+globs: app/**/*.py,tests/**/*.py
+alwaysApply: false
+---
+
+# FastAPI
+
+- Keep settings in `app/config.py` (pydantic-settings). Validate provider selection at startup.
+- Content loading lives in `app/content/` — mirror Go `internal/content` semantics.
+- Stream chat with `text/event-stream` and `event: token|done|error` lines matching the Go API.
+- Enforce body/upload size limits for chat and transcribe.

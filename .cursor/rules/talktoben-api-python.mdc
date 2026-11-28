@@ -1,0 +1,12 @@
+---
+description: TalkToBen FastAPI standards (always on)
+alwaysApply: true
+---
+
+# talktoben-api-python
+
+- Twin of `talktoben-api-go`. Same `openapi.yaml`, same S3/`CONTENT_DIR` layout, same SSE chat events. Prefer porting Go behavior over inventing Python-only APIs.
+- Never commit knowledge/profile/audience content. Load via `CONTENT_S3_BUCKET` or `CONTENT_DIR`.
+- Reject `CORS_ALLOWED_ORIGIN=*`. Allow-Headers stay aligned with Go (`Content-Type, Accept`).
+- Stack: Python 3.12+, FastAPI, Pydantic v2, Ruff for lint/format.
+- Before finishing: `ruff check`, `ruff format`, `pytest`.

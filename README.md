@@ -2,8 +2,9 @@
 
 FastAPI implementation of the TalkToBen HTTP API. Same contract and content layout as the Go reference — do not fork the knowledge store.
 
-**Contract:** [`openapi.yaml`](openapi.yaml) (shared with [`talktoben-api-go`](https://github.com/bensbuilds/talktoben-api-go))  
+**Contract:** [`talktoben-openapi`](https://github.com/bensbuilds/talktoben-openapi) (vendored [`openapi.yaml`](openapi.yaml); CI checks drift)  
 **UI:** [`talktoben.ai`](https://github.com/bensbuilds/talktoben.ai)  
+**Go reference:** [`talktoben-api-go`](https://github.com/bensbuilds/talktoben-api-go)  
 **Content:** private `talktoben-knowledge` → S3 / `CONTENT_DIR`
 
 ## Prerequisites
@@ -15,13 +16,12 @@ FastAPI implementation of the TalkToBen HTTP API. Same contract and content layo
 ## Run locally
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+# Requires uv (https://docs.astral.sh/uv/)
+uv sync --extra dev
 
 $env:CONTENT_DIR = "C:\Repos\talktoben-knowledge"
 # $env:OPENAI_API_KEY = "sk-..."
-python -m uvicorn app.main:app --reload --port 8080
+uv run uvicorn app.main:app --reload --port 8080
 ```
 
 ```powershell
@@ -29,14 +29,18 @@ curl.exe http://localhost:8080/health
 curl.exe http://localhost:8080/api/profile
 ```
 
-## Tests
+## Tests / lint
 
 ```powershell
+uv run ruff check .
+uv run ruff format --check .
 $env:CONTENT_DIR = "C:\Repos\talktoben-knowledge"   # optional; unit tests use fixtures
-pytest
+uv run pytest
 ```
 
-CI syncs fixtures from S3, same pattern as the Go API.
+CI runs Ruff then pytest (S3 fixtures available like the Go API).
+
+Agent standards: `.cursor/rules/` and `.cursor/skills/talktoben-api-python/`.
 
 ## Deploy
 
