@@ -15,18 +15,21 @@ FastAPI implementation of the TalkToBen HTTP API. Same contract and content layo
 
 ## Run locally
 
+Full stack steps: [`talktoben-openapi` local-dev](https://github.com/bensbuilds/talktoben-openapi/blob/main/docs/local-dev.md).
+
 ```powershell
 # Requires uv (https://docs.astral.sh/uv/)
 uv sync --extra dev
-
 $env:CONTENT_DIR = "C:\Repos\talktoben-knowledge"
-# $env:OPENAI_API_KEY = "sk-..."
+$env:CORS_ALLOWED_ORIGIN = "http://localhost:3000"
+$env:CHAT_PROVIDER = "stub"   # or set OPENAI_API_KEY
 uv run uvicorn app.main:app --reload --port 8080
 ```
 
 ```powershell
 curl.exe http://localhost:8080/health
 curl.exe http://localhost:8080/api/profile
+curl.exe "http://localhost:8080/api/profile?for=example"
 ```
 
 ## Tests / lint
