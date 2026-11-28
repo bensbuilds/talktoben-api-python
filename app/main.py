@@ -4,7 +4,7 @@ import json
 import logging
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -23,7 +23,10 @@ logger = logging.getLogger("talktoben")
 
 def _setup_logging(settings: Settings) -> None:
     level = getattr(logging, settings.log_level.upper(), logging.INFO)
-    logging.basicConfig(level=level, format="%(message)s" if settings.log_format == "json" else "%(levelname)s %(message)s")
+    logging.basicConfig(
+        level=level,
+        format="%(message)s" if settings.log_format == "json" else "%(levelname)s %(message)s",
+    )
 
 
 @asynccontextmanager
@@ -121,7 +124,7 @@ async def post_chat(req: ChatRequest) -> StreamingResponse:
         app.state.settings.chat_question_log_path,
         {
             "id": uuid.uuid4().hex,
-            "createdAt": datetime.now(timezone.utc).isoformat(),
+            "createdAt": datetime.now(UTC).isoformat(),
             "question": req.messages[-1].content,
             "audience": audience_id,
         },
@@ -146,7 +149,7 @@ async def post_ask_ben(req: AskBenRequest):
         raise HTTPException(status_code=400, detail="question is required")
     entry = {
         "id": uuid.uuid4().hex,
-        "createdAt": datetime.now(timezone.utc).isoformat(),
+        "createdAt": datetime.now(UTC).isoformat(),
         "question": question,
         "reply": req.reply,
         "audience": (req.audience or "").strip(),
@@ -176,7 +179,11 @@ async def post_transcribe(audio: UploadFile = File(...)):
     try:
         result = await client.audio.transcriptions.create(
             model="whisper-1",
-            file=(audio.filename or "audio.webm", raw, audio.content_type or "application/octet-stream"),
+            file=(
+                audio.filename or "audio.webm",
+                raw,
+                audio.content_type or "application/octet-stream",
+            ),
         )
     except Exception as exc:
         logger.exception("transcribe failed")

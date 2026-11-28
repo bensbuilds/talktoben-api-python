@@ -42,7 +42,9 @@ def validate_chat_request(req: ChatRequest) -> None:
 
 class StubCompleter:
     async def stream(self, messages: list[ChatMessage], audience_id: str) -> AsyncIterator[dict]:
-        question = next((m.content for m in reversed(messages) if m.role == "user"), "your question")
+        question = next(
+            (m.content for m in reversed(messages) if m.role == "user"), "your question"
+        )
         q = question.strip() or "your question"
         if len(q) > 120:
             q = q[:117] + "..."

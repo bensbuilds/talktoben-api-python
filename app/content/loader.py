@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -79,15 +78,11 @@ def load_dir(content_dir: str | Path) -> Bundle:
     profile.validate_document()
 
     knowledge_files = {
-        path.name: path.read_text(encoding="utf-8")
-        for path in (root / "knowledge").glob("*.md")
+        path.name: path.read_text(encoding="utf-8") for path in (root / "knowledge").glob("*.md")
     }
     knowledge = load_knowledge_map(knowledge_files)
 
-    audience_files = {
-        path.name: path.read_bytes()
-        for path in (root / "audiences").glob("*.json")
-    }
+    audience_files = {path.name: path.read_bytes() for path in (root / "audiences").glob("*.json")}
     audiences = load_audiences_map(audience_files)
     return Bundle(profile=profile, knowledge=knowledge, audiences=audiences, source=str(root))
 
@@ -102,7 +97,9 @@ def load_content(*, bucket: str, region: str, content_dir: str) -> Bundle:
         bundle.source = f"s3://{bucket}"
         return bundle
     if not content_dir:
-        raise ValueError("set CONTENT_S3_BUCKET or CONTENT_DIR (clone bensbuilds/talktoben-knowledge)")
+        raise ValueError(
+            "set CONTENT_S3_BUCKET or CONTENT_DIR (clone bensbuilds/talktoben-knowledge)"
+        )
     return load_dir(content_dir)
 
 

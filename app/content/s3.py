@@ -26,7 +26,9 @@ def load_s3(*, bucket: str, region: str) -> Bundle:
         audience_files[key.rsplit("/", 1)[-1]] = _get_object(client, bucket, key)
     audiences = load_audiences_map(audience_files)
 
-    return Bundle(profile=profile, knowledge=knowledge, audiences=audiences, source=f"s3://{bucket}")
+    return Bundle(
+        profile=profile, knowledge=knowledge, audiences=audiences, source=f"s3://{bucket}"
+    )
 
 
 def _get_object(client, bucket: str, key: str) -> bytes:
