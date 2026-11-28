@@ -5,7 +5,8 @@ Optional second language backend. Same OpenAPI + S3 content as [`talktoben-api-g
 | Piece | Host | Notes |
 | --- | --- | --- |
 | This repo | Amazon ECS Express Mode | ECR `talktoben-api-python` |
-| UI | [`talktoben.ai`](https://github.com/bensbuilds/talktoben.ai) | Point `NEXT_PUBLIC_API_BASE_URL` / CORS at whichever API you run |
+| Live URL | `https://ta-27d1d9538e1945a2a79a4d5de9c1286b.ecs.us-east-2.on.aws` | Showcase; UI still defaults to Go |
+| UI | [`talktoben.ai`](https://github.com/bensbuilds/talktoben.ai) | Point `NEXT_PUBLIC_API_BASE_URL` / CORS if you switch backends |
 
 ## Build
 
@@ -15,16 +16,18 @@ docker build -t talktoben-api-python .
 
 ## Runtime env / secrets
 
-Same variables as the Go API:
-
 | Env / secret | Value |
 | --- | --- |
 | `PORT` | `8080` |
-| `CORS_ALLOWED_ORIGIN` | Exact site origin |
+| `CORS_ALLOWED_ORIGIN` | ECS web origin (`https://ta-db184434d1bd4364a8a4bb7221b64281.ecs.us-east-2.on.aws`) |
 | `CHAT_PROVIDER` | `openai` |
 | `LOG_FORMAT` | `json` |
-| `OPENAI_API_KEY` | Secrets Manager `talktoben/openai` |
+| `OPENAI_API_KEY` | Secrets Manager `talktoben/openai` → JSON key `OPENAI_API_KEY` |
 | `CONTENT_S3_BUCKET` | `talktoben-knowledge-513594860898-us-east-2` |
 | `AWS_REGION` | `us-east-2` |
 
-Task role needs `s3:GetObject` / `s3:ListBucket` on the knowledge bucket.
+Task role `talktoben-api-task-role` needs `s3:GetObject` / `s3:ListBucket` on that bucket.
+
+Health check: `GET /health`.
+
+GitHub Actions OIDC role: `arn:aws:iam::513594860898:role/talktoben-github-actions-ecr`. Deploy workflow builds, pushes ECR, and rolls out the Express service.

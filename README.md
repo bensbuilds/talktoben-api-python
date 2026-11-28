@@ -47,4 +47,7 @@ Agent standards: `.cursor/rules/` and `.cursor/skills/talktoben-api-python/`.
 
 ## Deploy
 
-Amazon ECS Express Mode (optional second backend). See [`docs/deploy.md`](docs/deploy.md). ECR repository: `talktoben-api-python`.
+Amazon ECS Express Mode (live showcase):  
+`https://ta-27d1d9538e1945a2a79a4d5de9c1286b.ecs.us-east-2.on.aws`
+
+See [`docs/deploy.md`](docs/deploy.md). The UI still defaults to the Go API; swap `NEXT_PUBLIC_API_BASE_URL` to try this backend.
