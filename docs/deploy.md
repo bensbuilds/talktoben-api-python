@@ -19,7 +19,7 @@ docker build -t talktoben-api-python .
 | Env / secret | Value |
 | --- | --- |
 | `PORT` | `8080` |
-| `CORS_ALLOWED_ORIGIN` | ECS web origin (`https://ta-db184434d1bd4364a8a4bb7221b64281.ecs.us-east-2.on.aws`) |
+| `CORS_ALLOWED_ORIGIN` | Exact UI origin (`https://talktoben.ai` after cutover, or the Express web URL until then) |
 | `CHAT_PROVIDER` | `openai` |
 | `LOG_FORMAT` | `json` |
 | `OPENAI_API_KEY` | Secrets Manager `talktoben/openai` → JSON key `OPENAI_API_KEY` |
