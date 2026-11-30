@@ -13,8 +13,8 @@ env:
   AWS_REGION: us-east-2
   ECR_REPOSITORY: talktoben-api-python
   SERVICE_ARN: arn:aws:ecs:us-east-2:513594860898:service/default/talktoben-api-python
-  # Must match the live ECS Express web origin (CORS).
-  CORS_ALLOWED_ORIGIN: https://ta-db184434d1bd4364a8a4bb7221b64281.ecs.us-east-2.on.aws
+  # Must match the Python hiring site origin (CORS).
+  CORS_ALLOWED_ORIGIN: https://python.talktoben.ai
   CONTENT_S3_BUCKET: talktoben-knowledge-513594860898-us-east-2
 
 jobs:
