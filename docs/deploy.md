@@ -5,7 +5,7 @@ Optional second language backend. Same OpenAPI + S3 content as [`talktoben-api-g
 | Piece | Host | Notes |
 | --- | --- | --- |
 | This repo | Amazon ECS Express Mode | ECR `talktoben-api-python` |
-| Public API | `https://api-python.talktoben.ai` | Custom host on the Express ALB |
+| Public API | `https://api.python.talktoben.ai` | Custom host on the Express ALB |
 | Hiring UI | `https://python.talktoben.ai` | Same Next.js image; Host switches to this API |
 | Express fallback | `https://ta-27d1d9538e1945a2a79a4d5de9c1286b.ecs.us-east-2.on.aws` | Keep for rollback |
 
