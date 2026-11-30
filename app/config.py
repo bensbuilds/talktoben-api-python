@@ -1,3 +1,5 @@
+"""Environment-driven settings for the API."""
+
 from __future__ import annotations
 
 import os
@@ -8,6 +10,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """Process settings loaded from env vars and `.env`."""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     addr: str = ""
@@ -29,12 +33,14 @@ class Settings(BaseSettings):
     @field_validator("cors_allowed_origin")
     @classmethod
     def reject_wildcard(cls, value: str) -> str:
+        """Require a single explicit CORS origin (never `*`)."""
         origin = value.strip() or "http://localhost:3000"
         if origin == "*":
             raise ValueError("CORS_ALLOWED_ORIGIN must be one explicit origin")
         return origin
 
     def resolved_provider(self) -> str:
+        """Return the effective chat provider (`openai` or `stub`), validating config."""
         provider = self.chat_provider.strip().lower()
         if not provider:
             return "openai" if self.openai_api_key.strip() else "stub"
@@ -45,6 +51,7 @@ class Settings(BaseSettings):
         return provider
 
     def listen_host_port(self) -> tuple[str, int]:
+        """Resolve the bind host and port from `ADDR`, `PORT`, or defaults."""
         addr = self.addr.strip()
         if addr:
             if addr.startswith(":"):
@@ -61,6 +68,7 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    """Return cached settings, failing fast on bad provider config."""
     settings = Settings()
     _ = settings.resolved_provider()
     return settings

@@ -29,6 +29,8 @@ jobs:
         run: uv run ruff check .
       - name: Ruff format
         run: uv run ruff format --check .
+      - name: Docstring coverage
+        run: uv run interrogate -v --fail-under 100 app
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:

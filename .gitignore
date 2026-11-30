@@ -15,3 +15,6 @@ testdata/content/
 *.egg-info/
 dist/
 build/
+.coverage
+.coverage.*
+htmlcov/

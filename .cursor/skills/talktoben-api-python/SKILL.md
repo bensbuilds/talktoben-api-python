@@ -11,14 +11,21 @@ description: Standards and workflows for the TalkToBen FastAPI twin. Use when ch
 2. **No content in git** — load via `CONTENT_S3_BUCKET` or `CONTENT_DIR`.
 3. **Tooling** — `uv sync --extra dev`; Ruff; Python 3.12+; Pydantic v2.
 
+## Quality bar
+
+1. **100% test coverage** of `app/` — pytest + pytest-cov; `fail_under = 100`. Use tmp `CONTENT_DIR` fixtures; mock OpenAI/S3. Exclude only `__repr__`-style noise if listed in `.coveragerc` / `omit` with justification.
+2. **100% docstring coverage** — `interrogate -v --fail-under 100 app` (modules, classes, functions). Keep docstrings one sentence unless behavior is non-obvious.
+3. **No smells** — `uv run ruff check .` and `uv run ruff format --check .` clean. Prefer parity with Go over Python-only shortcuts.
+
 ## Local checks
 
 ```powershell
 uv run ruff check .
 uv run ruff format --check .
+uv run interrogate -v --fail-under 100 app
 $env:CONTENT_DIR = "C:\Repos\talktoben-knowledge"
 $env:CHAT_PROVIDER = "stub"
-uv run pytest
+uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=100
 ```
 
 ## Parity checklist (when changing behavior)
@@ -27,6 +34,7 @@ uv run pytest
 - [ ] Mirror Go validation messages where clients depend on them
 - [ ] Keep Allow-Headers `Content-Type, Accept`
 - [ ] Size limits on chat / transcribe
+- [ ] Tests + docstrings still at 100%
 
 ## Related
 

@@ -1,3 +1,5 @@
+"""FastAPI application, routes, and CORS middleware."""
+
 from __future__ import annotations
 
 import json
@@ -22,6 +24,7 @@ logger = logging.getLogger("talktoben")
 
 
 def _setup_logging(settings: Settings) -> None:
+    """Configure root logging from settings."""
     level = getattr(logging, settings.log_level.upper(), logging.INFO)
     logging.basicConfig(
         level=level,
@@ -31,6 +34,7 @@ def _setup_logging(settings: Settings) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Load content and the chat completer at startup."""
     settings = get_settings()
     _setup_logging(settings)
     bundle = load_content(
@@ -66,6 +70,7 @@ app = FastAPI(title="TalkToBen API", version="0.4.0", lifespan=lifespan)
 
 @app.middleware("http")
 async def single_origin_cors(request: Request, call_next):
+    """Apply single-origin CORS headers and answer preflight requests."""
     settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
     if request.method == "OPTIONS":
         origin = request.headers.get("origin", "")
@@ -90,6 +95,7 @@ async def single_origin_cors(request: Request, call_next):
 
 
 def _profile_for(bundle: Bundle, audience_id: str | None) -> Profile:
+    """Return the profile, merged with the audience overlay when one matches."""
     doc = bundle.profile.model_copy(deep=True)
     doc.audience = None
     audience = bundle.lookup_audience(audience_id)
@@ -102,16 +108,19 @@ def _profile_for(bundle: Bundle, audience_id: str | None) -> Profile:
 
 @app.get("/health", response_model=Health)
 def health() -> Health:
+    """Liveness probe."""
     return Health()
 
 
 @app.get("/api/profile", response_model=Profile)
 def get_profile(for_: str | None = Query(default=None, alias="for")) -> Profile:
+    """Return the public profile, optionally tailored via `?for=<audience>`."""
     return _profile_for(app.state.bundle, for_)
 
 
 @app.post("/api/chat")
 async def post_chat(req: ChatRequest) -> StreamingResponse:
+    """Validate the transcript and stream the reply as server-sent events."""
     try:
         validate_chat_request(req)
     except ValueError as exc:
@@ -131,6 +140,7 @@ async def post_chat(req: ChatRequest) -> StreamingResponse:
     )
 
     async def event_stream():
+        """Yield SSE frames, emitting an `error` event on failure."""
         try:
             async for item in app.state.completer.stream(req.messages, audience_id):
                 yield sse_pack(item["event"], item["data"])
@@ -143,6 +153,7 @@ async def post_chat(req: ChatRequest) -> StreamingResponse:
 
 @app.post("/api/ask-ben")
 async def post_ask_ben(req: AskBenRequest):
+    """Record a question for the real Ben."""
     settings: Settings = app.state.settings
     question = req.question.strip()
     if not question:
@@ -166,6 +177,7 @@ async def post_ask_ben(req: AskBenRequest):
 
 @app.post("/api/transcribe")
 async def post_transcribe(audio: UploadFile = File(...)):
+    """Transcribe an uploaded audio clip with OpenAI Whisper."""
     settings: Settings = app.state.settings
     if not settings.openai_api_key.strip():
         raise HTTPException(status_code=503, detail="transcription is not configured")
@@ -193,11 +205,13 @@ async def post_transcribe(audio: UploadFile = File(...)):
 
 @app.exception_handler(HTTPException)
 async def http_error_handler(_request: Request, exc: HTTPException):
+    """Render HTTP errors as the shared `{error}` JSON envelope."""
     detail = exc.detail if isinstance(exc.detail, str) else "request failed"
     return JSONResponse(status_code=exc.status_code, content=ErrorBody(error=detail).model_dump())
 
 
 def _append_jsonl(path: str, entry: dict) -> None:
+    """Append one JSON line to `path`."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("a", encoding="utf-8") as handle:
@@ -205,6 +219,7 @@ def _append_jsonl(path: str, entry: dict) -> None:
 
 
 def run() -> None:
+    """Run the app with uvicorn."""
     import uvicorn
 
     settings = get_settings()

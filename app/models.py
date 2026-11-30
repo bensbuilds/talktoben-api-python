@@ -1,3 +1,5 @@
+"""Pydantic models for the shared OpenAPI contract and content documents."""
+
 from __future__ import annotations
 
 import re
@@ -22,11 +24,15 @@ KNOWLEDGE_ORDER = [
 
 
 class FocusArea(BaseModel):
+    """A titled focus area shown on the profile."""
+
     title: str
     detail: str
 
 
 class Links(BaseModel):
+    """Public contact and social links."""
+
     email: str = ""
     linkedin: str = ""
     github: str = ""
@@ -35,12 +41,16 @@ class Links(BaseModel):
 
 
 class AudienceMeta(BaseModel):
+    """Public summary of the active audience overlay."""
+
     id: str
     label: str
     company: str
 
 
 class Profile(BaseModel):
+    """Public profile document returned by `/api/profile`."""
+
     name: str
     displayName: str
     headline: str
@@ -57,6 +67,7 @@ class Profile(BaseModel):
     audience: AudienceMeta | None = None
 
     def validate_document(self) -> None:
+        """Raise `ValueError` when the profile is incomplete or has stray placeholders."""
         required = [
             self.name,
             self.displayName,
@@ -97,6 +108,8 @@ class Profile(BaseModel):
 
 
 class Audience(BaseModel):
+    """Audience overlay that tailors the profile and chat prompt."""
+
     id: str
     label: str
     company: str
@@ -109,11 +122,13 @@ class Audience(BaseModel):
     @field_validator("id")
     @classmethod
     def valid_id(cls, value: str) -> str:
+        """Ensure the audience id is a safe slug."""
         if not AudienceID.match(value):
             raise ValueError("invalid audience id")
         return value
 
     def validate_document(self) -> None:
+        """Raise `ValueError` when required audience fields are blank."""
         if not self.label.strip() or not self.company.strip() or not self.guidance.strip():
             raise ValueError("audience missing required fields")
         if not self.openingMessage.strip():
@@ -122,9 +137,11 @@ class Audience(BaseModel):
             raise ValueError("audience starter is empty")
 
     def meta(self) -> AudienceMeta:
+        """Return the public audience summary."""
         return AudienceMeta(id=self.id, label=self.label, company=self.company)
 
     def apply_to_profile(self, profile: Profile) -> Profile:
+        """Return a copy of `profile` with this audience's overrides applied."""
         data = profile.model_dump()
         if self.headline.strip():
             data["headline"] = self.headline
@@ -138,24 +155,34 @@ class Audience(BaseModel):
 
 
 class ChatMessage(BaseModel):
+    """A single chat turn from the user or assistant."""
+
     role: Literal["user", "assistant"]
     content: str
 
 
 class ChatRequest(BaseModel):
+    """Body for `POST /api/chat`."""
+
     messages: list[ChatMessage]
     audience: str | None = None
 
 
 class AskBenRequest(BaseModel):
+    """Body for `POST /api/ask-ben`."""
+
     question: str
     reply: str = ""
     audience: str | None = None
 
 
 class Health(BaseModel):
+    """Response for `GET /health`."""
+
     status: str = "ok"
 
 
 class ErrorBody(BaseModel):
+    """JSON error envelope."""
+
     error: str

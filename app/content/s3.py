@@ -1,3 +1,5 @@
+"""S3-backed content loader."""
+
 from __future__ import annotations
 
 import boto3
@@ -7,6 +9,7 @@ from app.models import Profile
 
 
 def load_s3(*, bucket: str, region: str) -> Bundle:
+    """Load a content bundle from an S3 bucket."""
     client = boto3.client("s3", region_name=region.strip() or "us-east-2")
     profile_raw = _get_object(client, bucket, "profile.json")
     profile = Profile.model_validate_json(profile_raw)
@@ -32,11 +35,13 @@ def load_s3(*, bucket: str, region: str) -> Bundle:
 
 
 def _get_object(client, bucket: str, key: str) -> bytes:
+    """Read an S3 object body."""
     response = client.get_object(Bucket=bucket, Key=key)
     return response["Body"].read()
 
 
 def _list_keys(client, bucket: str, prefix: str) -> list[str]:
+    """List non-directory keys under `prefix`, following pagination."""
     keys: list[str] = []
     token = None
     while True:

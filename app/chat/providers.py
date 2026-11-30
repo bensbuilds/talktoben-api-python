@@ -1,3 +1,5 @@
+"""Chat completers (stub and OpenAI) plus SSE helpers."""
+
 from __future__ import annotations
 
 import asyncio
@@ -16,10 +18,15 @@ MAX_TOTAL_RUNES = 24_000
 
 
 class Completer(Protocol):
-    def stream(self, messages: list[ChatMessage], audience_id: str) -> AsyncIterator[dict]: ...
+    """Streams chat events for a transcript."""
+
+    def stream(self, messages: list[ChatMessage], audience_id: str) -> AsyncIterator[dict]:
+        """Yield `{event, data}` dicts ending with a `done` event."""
+        ...
 
 
 def validate_chat_request(req: ChatRequest) -> None:
+    """Raise `ValueError` when the chat request violates size or shape limits."""
     if req.audience:
         aud = req.audience.strip()
         if len(aud) > 64 or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in aud):
@@ -41,7 +48,10 @@ def validate_chat_request(req: ChatRequest) -> None:
 
 
 class StubCompleter:
+    """Canned completer used when no OpenAI key is configured."""
+
     async def stream(self, messages: list[ChatMessage], audience_id: str) -> AsyncIterator[dict]:
+        """Stream a canned reply word by word."""
         question = next(
             (m.content for m in reversed(messages) if m.role == "user"), "your question"
         )
@@ -64,7 +74,10 @@ class StubCompleter:
 
 
 class OpenAICompleter:
+    """Completer that streams replies from OpenAI."""
+
     def __init__(self, *, api_key: str, model: str, max_output_tokens: int, bundle: Bundle) -> None:
+        """Create the OpenAI client and cache the base system prompt."""
         self._client = AsyncOpenAI(api_key=api_key)
         self._model = model
         self._max_output_tokens = max_output_tokens
@@ -72,6 +85,7 @@ class OpenAICompleter:
         self._base_prompt = bundle.knowledge.system_prompt()
 
     async def stream(self, messages: list[ChatMessage], audience_id: str) -> AsyncIterator[dict]:
+        """Stream OpenAI completion tokens for the transcript."""
         prompt = self._base_prompt
         audience = self._bundle.lookup_audience(audience_id)
         if audience:
@@ -92,4 +106,5 @@ class OpenAICompleter:
 
 
 def sse_pack(event: str, data: dict) -> str:
+    """Format one server-sent event frame."""
     return f"event: {event}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"

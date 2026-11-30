@@ -1,87 +1,19 @@
+"""Health and profile endpoints, including audience overlays."""
+
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
-import pytest
 from fastapi.testclient import TestClient
 
 
-@pytest.fixture()
-def content_dir(tmp_path: Path) -> Path:
-    profile = {
-        "name": "Benjamin Gregg",
-        "displayName": "Ben",
-        "headline": "Engineer",
-        "location": "Remote",
-        "summary": "Summary",
-        "photoUrl": "/images/portraits/portrait.jpg",
-        "disclosure": "AI representation",
-        "placeholder": True,
-        "focusAreas": [{"title": "Build", "detail": "Ships software"}],
-        "skills": ["Go", "Python"],
-        "starters": ["What have you built recently?"],
-        "openingMessage": "Hi — ask me anything public.",
-        "links": {},
-    }
-    (tmp_path / "profile.json").write_text(json.dumps(profile), encoding="utf-8")
-    knowledge = tmp_path / "knowledge"
-    knowledge.mkdir()
-    for name in [
-        "persona.md",
-        "summary.md",
-        "site.md",
-        "personal.md",
-        "employment.md",
-        "skills.md",
-        "projects.md",
-        "engineering.md",
-        "interview.md",
-        "interests.md",
-    ]:
-        (knowledge / name).write_text(f"# {name}\nplaceholder note", encoding="utf-8")
-    audiences = tmp_path / "audiences"
-    audiences.mkdir()
-    (audiences / "example.json").write_text(
-        json.dumps(
-            {
-                "id": "example",
-                "label": "Example recruiter",
-                "company": "Example Co",
-                "headline": "Tailored headline",
-                "summary": "Tailored summary",
-                "openingMessage": "Hello for Example Co",
-                "starters": ["Why Example Co?"],
-                "guidance": "Prioritize backend work without inventing facts.",
-            }
-        ),
-        encoding="utf-8",
-    )
-    return tmp_path
-
-
-@pytest.fixture()
-def client(content_dir: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("CONTENT_DIR", str(content_dir))
-    monkeypatch.setenv("CHAT_PROVIDER", "stub")
-    monkeypatch.delenv("CONTENT_S3_BUCKET", raising=False)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    from app.config import get_settings
-    from app.main import app
-
-    get_settings.cache_clear()
-    with TestClient(app) as test_client:
-        yield test_client
-    get_settings.cache_clear()
-
-
 def test_health(client: TestClient):
+    """GET /health reports ok."""
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
 
 def test_profile_default_and_audience(client: TestClient):
+    """The default profile has no audience; ?for= applies the overlay."""
     default = client.get("/api/profile")
     assert default.status_code == 200
     body = default.json()
@@ -92,16 +24,31 @@ def test_profile_default_and_audience(client: TestClient):
     assert overlay.status_code == 200
     tailored = overlay.json()
     assert tailored["headline"] == "Tailored headline"
-    assert tailored["audience"]["id"] == "example"
+    assert tailored["summary"] == "Tailored summary"
+    assert tailored["openingMessage"] == "Hello for Example Co"
+    assert tailored["starters"] == ["Why Example Co?"]
+    assert tailored["audience"] == {
+        "id": "example",
+        "label": "Example recruiter",
+        "company": "Example Co",
+    }
 
 
-def test_chat_stub_sse(client: TestClient):
-    with client.stream(
-        "POST",
-        "/api/chat",
-        json={"messages": [{"role": "user", "content": "Hello"}]},
-    ) as response:
-        assert response.status_code == 200
-        text = "".join(response.iter_text())
-    assert "event: token" in text
-    assert "event: done" in text
+def test_profile_unknown_audience_falls_back_to_default(client: TestClient):
+    """An unknown audience id returns the base profile."""
+    response = client.get("/api/profile", params={"for": "nobody"})
+    assert response.status_code == 200
+    assert response.json()["headline"] == "Engineer"
+    assert response.json().get("audience") is None
+
+
+def test_profile_does_not_mutate_cached_bundle(client: TestClient):
+    """Applying an overlay must not leak into later default requests."""
+    client.get("/api/profile", params={"for": "example"})
+    assert client.get("/api/profile").json()["headline"] == "Engineer"
+
+
+def test_profile_blank_audience_is_default(client: TestClient):
+    """A blank ?for= is treated as no audience."""
+    response = client.get("/api/profile", params={"for": ""})
+    assert response.json()["headline"] == "Engineer"

@@ -1,3 +1,5 @@
+"""Load and validate profile, knowledge, and audience content."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -8,9 +10,12 @@ from app.models import KNOWLEDGE_ORDER, Audience, Profile
 
 @dataclass
 class KnowledgeBundle:
+    """Ordered approved knowledge documents."""
+
     documents: list[tuple[str, str]]
 
     def system_prompt(self) -> str:
+        """Build the grounded system prompt from the rules and knowledge notes."""
         parts = [RULES, "", "# Approved public knowledge", "Use only the notes below."]
         for name, content in self.documents:
             parts.extend(["", f"## {name}", "", content])
@@ -19,12 +24,15 @@ class KnowledgeBundle:
 
 @dataclass
 class Bundle:
+    """Everything loaded from the content source."""
+
     profile: Profile
     knowledge: KnowledgeBundle
     audiences: dict[str, Audience]
     source: str
 
     def lookup_audience(self, audience_id: str | None) -> Audience | None:
+        """Return the audience for `audience_id`, or `None` when absent or unknown."""
         if not audience_id:
             return None
         return self.audiences.get(audience_id.strip())
@@ -45,6 +53,7 @@ When asked about featured projects or what Ben has worked on / built, list EarnI
 
 
 def load_knowledge_map(files: dict[str, str]) -> KnowledgeBundle:
+    """Validate knowledge files and return them in canonical order."""
     docs: list[tuple[str, str]] = []
     for name in KNOWLEDGE_ORDER:
         if name not in files:
@@ -60,19 +69,20 @@ def load_knowledge_map(files: dict[str, str]) -> KnowledgeBundle:
 
 
 def load_audiences_map(files: dict[str, bytes]) -> dict[str, Audience]:
+    """Parse and validate audience JSON files keyed by audience id."""
     by_id: dict[str, Audience] = {}
     for name, raw in files.items():
         doc = Audience.model_validate_json(raw)
         doc.validate_document()
         if name != f"{doc.id}.json":
             raise ValueError(f"audience file {name} must be named {doc.id}.json")
-        if doc.id in by_id:
-            raise ValueError(f"duplicate audience id {doc.id}")
+        # Filename must equal `{id}.json`, so a dict key cannot collide on id.
         by_id[doc.id] = doc
     return by_id
 
 
 def load_dir(content_dir: str | Path) -> Bundle:
+    """Load a content bundle from a local directory."""
     root = Path(content_dir).resolve()
     profile = Profile.model_validate_json((root / "profile.json").read_bytes())
     profile.validate_document()
@@ -88,6 +98,7 @@ def load_dir(content_dir: str | Path) -> Bundle:
 
 
 def load_content(*, bucket: str, region: str, content_dir: str) -> Bundle:
+    """Load content from S3 when a bucket is set, otherwise from `content_dir`."""
     bucket = bucket.strip()
     content_dir = content_dir.strip()
     if bucket:
@@ -104,6 +115,7 @@ def load_content(*, bucket: str, region: str, content_dir: str) -> Bundle:
 
 
 def with_audience_guidance(base_prompt: str, audience: Audience) -> str:
+    """Append the audience overlay guidance to a base system prompt."""
     return (
         f"{base_prompt.strip()}\n\n# Audience overlay\n"
         f"This visitor is viewing a link tailored for {audience.company.strip()} "
