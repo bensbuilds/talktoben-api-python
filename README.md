@@ -37,17 +37,17 @@ curl.exe "http://localhost:8080/api/profile?for=example"
 ```powershell
 uv run ruff check .
 uv run ruff format --check .
-$env:CONTENT_DIR = "C:\Repos\talktoben-knowledge"   # optional; unit tests use fixtures
-uv run pytest
+uv run interrogate -v --fail-under 100 app
+uv run pytest   # pytest-cov: 100% of app/ (line + branch)
 ```
 
-CI runs Ruff then pytest (S3 fixtures available like the Go API).
+CI runs Ruff, interrogate, then pytest with coverage. Unit tests use synthetic fixtures (no real knowledge in git).
 
-Agent standards: `.cursor/rules/` and `.cursor/skills/talktoben-api-python/`.
+Quality bar: 100% `app/` coverage, 100% docstring coverage, Ruff clean. See `.cursor/skills/talktoben-api-python/`.
 
 ## Deploy
 
-Amazon ECS Express Mode (live showcase):  
+Amazon ECS Express Mode (live showcase; UI still defaults to Go):  
 `https://ta-27d1d9538e1945a2a79a4d5de9c1286b.ecs.us-east-2.on.aws`
 
-See [`docs/deploy.md`](docs/deploy.md). The UI still defaults to the Go API; swap `NEXT_PUBLIC_API_BASE_URL` to try this backend.
+See [`docs/deploy.md`](docs/deploy.md). Point `NEXT_PUBLIC_API_BASE_URL` at this origin to try the Python backend. Production custom domains (`talktoben.ai` / `api.talktoben.ai`) target the Go API.
