@@ -18,7 +18,7 @@ def test_profile_default_and_audience(client: TestClient):
     assert default.status_code == 200
     body = default.json()
     assert body["displayName"] == "Ben"
-    assert body.get("audience") is None
+    assert "audience" not in body
 
     overlay = client.get("/api/profile", params={"for": "example"})
     assert overlay.status_code == 200
@@ -39,7 +39,7 @@ def test_profile_unknown_audience_falls_back_to_default(client: TestClient):
     response = client.get("/api/profile", params={"for": "nobody"})
     assert response.status_code == 200
     assert response.json()["headline"] == "Engineer"
-    assert response.json().get("audience") is None
+    assert "audience" not in response.json()
 
 
 def test_profile_does_not_mutate_cached_bundle(client: TestClient):

@@ -112,7 +112,7 @@ def health() -> Health:
     return Health()
 
 
-@app.get("/api/profile", response_model=Profile)
+@app.get("/api/profile", response_model=Profile, response_model_exclude_none=True)
 def get_profile(for_: str | None = Query(default=None, alias="for")) -> Profile:
     """Return the public profile, optionally tailored via `?for=<audience>`."""
     return _profile_for(app.state.bundle, for_)
