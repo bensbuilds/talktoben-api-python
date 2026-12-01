@@ -9,6 +9,11 @@ permissions:
   id-token: write
   contents: read
 
+# One Express rollout at a time for this service.
+concurrency:
+  group: express-rollout-talktoben-api-python
+  cancel-in-progress: false
+
 env:
   AWS_REGION: us-east-2
   ECR_REPOSITORY: talktoben-api-python
@@ -83,10 +88,14 @@ jobs:
             ]
           }
           EOF
+          # 0.5 vCPU and max 3 tasks keep canaries under the 4 vCPU Fargate quota.
           aws ecs update-express-gateway-service \
             --service-arn "$SERVICE_ARN" \
             --primary-container file:///tmp/py-container.json \
             --network-configuration "securityGroups=${{ env.EXPRESS_SECURITY_GROUP }},subnets=${{ env.EXPRESS_SUBNETS }}" \
+            --cpu 512 \
+            --memory 1024 \
+            --scaling-target "minTaskCount=1,maxTaskCount=3,autoScalingMetric=AVERAGE_CPU,autoScalingTargetValue=60" \
             --query "service.targetConfiguration.primaryContainer.image" \
             --output text
 
