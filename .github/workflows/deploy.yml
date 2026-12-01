@@ -53,6 +53,7 @@ jobs:
       - name: Roll out ECS Express service
         env:
           IMAGE_URI: ${{ steps.build.outputs.image_uri }}
+          CONTENT_REVISION: ${{ github.sha }}
         run: |
           if ! aws ecs describe-express-gateway-service --service-arn "$SERVICE_ARN" >/tmp/py-svc.json 2>/dev/null; then
             echo "Express service not created yet — skip rollout"
@@ -68,7 +69,8 @@ jobs:
               {"name": "CHAT_PROVIDER", "value": "openai"},
               {"name": "AWS_REGION", "value": "${{ env.AWS_REGION }}"},
               {"name": "CONTENT_S3_BUCKET", "value": "$CONTENT_S3_BUCKET"},
-              {"name": "CORS_ALLOWED_ORIGIN", "value": "$CORS_ALLOWED_ORIGIN"}
+              {"name": "CORS_ALLOWED_ORIGIN", "value": "$CORS_ALLOWED_ORIGIN"},
+              {"name": "CONTENT_REVISION", "value": "$CONTENT_REVISION"}
             ],
             "secrets": [
               {
@@ -83,3 +85,4 @@ jobs:
             --primary-container file:///tmp/py-container.json \
             --query "service.status.statusCode" \
             --output text
+
