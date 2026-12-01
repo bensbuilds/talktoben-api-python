@@ -16,6 +16,9 @@ env:
   # Must match the Python hiring site origin (CORS).
   CORS_ALLOWED_ORIGIN: https://python.talktoben.ai
   CONTENT_S3_BUCKET: talktoben-knowledge-513594860898-us-east-2
+  # Same VPC wiring as the live Express service (omitting SGs has rolled canaries back).
+  EXPRESS_SECURITY_GROUP: sg-0bc264a2dedcd95bf
+  EXPRESS_SUBNETS: subnet-0de764fff14b4ab39,subnet-0e07b1ec99fa146d0,subnet-05af776426ae17152
 
 jobs:
   build-and-push:
@@ -83,6 +86,7 @@ jobs:
           aws ecs update-express-gateway-service \
             --service-arn "$SERVICE_ARN" \
             --primary-container file:///tmp/py-container.json \
-            --query "service.status.statusCode" \
+            --network-configuration "securityGroups=${{ env.EXPRESS_SECURITY_GROUP }},subnets=${{ env.EXPRESS_SUBNETS }}" \
+            --query "service.targetConfiguration.primaryContainer.image" \
             --output text
 
