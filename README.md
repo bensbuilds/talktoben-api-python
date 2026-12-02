@@ -41,7 +41,7 @@ uv run interrogate -v --fail-under 100 app
 uv run pytest   # pytest-cov: 100% of app/ (line + branch)
 ```
 
-CI runs Ruff, interrogate, then pytest with coverage. Unit tests use synthetic fixtures (no real knowledge in git).
+CI runs Ruff, interrogate, pytest with coverage, and an image smoke test. Unit tests use synthetic fixtures (no real knowledge in git).
 
 Quality bar: 100% `app/` coverage, 100% docstring coverage, Ruff clean. See `.cursor/skills/talktoben-api-python/`.
 

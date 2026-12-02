@@ -36,6 +36,10 @@ uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=100
 - [ ] Size limits on chat
 - [ ] Tests + docstrings still at 100%
 
+## Image smoke
+
+`scripts/smoke-image.sh` runs the built image as its default user with `CHAT_PROVIDER=stub`. `POST /api/chat` must return 200, end in `event: done`, and append the question to `/app/data/chat-questions.jsonl`. CI does this on every pull request. Deploy does it after `docker build` and before push or rollout.
+
 ## Related
 
 - Reference: `talktoben-api-go`

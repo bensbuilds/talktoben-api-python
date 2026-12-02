@@ -47,6 +47,7 @@ jobs:
           CONTENT_DIR: ${{ github.workspace }}/testdata/content
           CHAT_PROVIDER: stub
         run: uv run pytest
+
   contract:
     name: Contract (report only)
     # Known drift against openapi.yaml is being fixed. Remove this flag once it is clean.

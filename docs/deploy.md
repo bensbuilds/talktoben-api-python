@@ -31,4 +31,8 @@ Task role `talktoben-api-task-role` needs `s3:GetObject` / `s3:ListBucket` on th
 
 Health check: `GET /health`.
 
-GitHub Actions OIDC role: `arn:aws:iam::513594860898:role/talktoben-github-actions-ecr`. Deploy workflow builds, pushes ECR, and rolls out the Express service.
+GitHub Actions OIDC role: `arn:aws:iam::513594860898:role/talktoben-github-actions-ecr`. The deploy workflow builds the image, smoke-tests it, pushes ECR, and then rolls out the Express service.
+
+## Smoke
+
+`scripts/smoke-image.sh` starts that image as its default user (`nobody`) with `CHAT_PROVIDER=stub` and a synthetic content directory. It requires `POST /api/chat` to return 200, finish with `event: done`, and append the question to `/app/data/chat-questions.jsonl`. CI runs the same script on every pull request. Deploy runs it after `docker build` and before the image is pushed or rolled out.
