@@ -14,6 +14,9 @@ ENV PYTHONUNBUFFERED=1
 COPY --from=build /usr/local /usr/local
 COPY app ./app
 COPY openapi.yaml ./openapi.yaml
+# nobody cannot create directories under root-owned /app. Chat and ask-ben
+# append JSONL here; create the directory before dropping privileges.
+RUN mkdir -p /app/data && chown nobody:nogroup /app/data
 EXPOSE 8080
 USER nobody
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]
