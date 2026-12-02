@@ -59,7 +59,11 @@ def refresh_once(store: ContentStore, client, *, bucket: str) -> None:
 
 async def watch(store: ContentStore, *, bucket: str, region: str, interval_seconds: int) -> None:
     """Check the manifest every `interval_seconds` until the task is cancelled."""
-    client = boto3.client("s3", region_name=region.strip() or DEFAULT_AWS_REGION)
+    try:
+        client = boto3.client("s3", region_name=region.strip() or DEFAULT_AWS_REGION)
+    except Exception as exc:
+        logger.error("content watch stopped; S3 client failed err=%s bucket=%s", exc, bucket)
+        return
     while True:
         await asyncio.sleep(interval_seconds)
         await asyncio.to_thread(refresh_once, store, client, bucket=bucket)
