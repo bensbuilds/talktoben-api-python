@@ -48,6 +48,25 @@ jobs:
           CHAT_PROVIDER: stub
         run: uv run pytest
 
+  contract:
+    name: Contract (report only)
+    # Known drift against openapi.yaml is being fixed. Remove this flag once it is clean.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --extra dev
+      - name: Check responses against openapi.yaml
+        run: uv run pytest -m contract --no-cov
+
   image:
     name: Image smoke
     runs-on: ubuntu-latest
