@@ -41,13 +41,12 @@ uv run interrogate -v --fail-under 100 app
 uv run pytest   # pytest-cov: 100% of app/ (line + branch)
 ```
 
-CI runs Ruff, interrogate, pytest with coverage, and an image smoke test. Unit tests use synthetic fixtures (no real knowledge in git).
+CI runs Ruff, interrogate, pytest with coverage, a contract job that checks responses against `openapi.yaml`, and an image smoke test. Unit tests use synthetic fixtures (no real knowledge in git).
 
 Quality bar: 100% `app/` coverage, 100% docstring coverage, Ruff clean. See `.cursor/skills/talktoben-api-python/`.
 
 ## Deploy
 
-Amazon ECS Express Mode (live showcase; UI still defaults to Go):  
-`https://ta-27d1d9538e1945a2a79a4d5de9c1286b.ecs.us-east-2.on.aws`
+Amazon ECS Express Mode. Public API: `https://api.python.talktoben.ai`. The site at `https://python.talktoben.ai` is the same Next.js image as talktoben.ai, and that host calls this API. `https://talktoben.ai` stays on the Go API at `https://api.talktoben.ai`.
 
-See [`docs/deploy.md`](docs/deploy.md). Point `NEXT_PUBLIC_API_BASE_URL` at this origin to try the Python backend. Production custom domains (`talktoben.ai` / `api.talktoben.ai`) target the Go API.
+See [`docs/deploy.md`](docs/deploy.md). The Express hostname in that doc is a rollback fallback. A push that only changes Markdown or `.cursor/` skips the rollout.
