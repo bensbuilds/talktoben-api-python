@@ -19,8 +19,16 @@ payload="$(mktemp)"
 question="Is this working?"
 
 cleanup() {
+  # Fixture files are created by root in the container. The runner cannot
+  # delete them, and a failing rm must not fail the job after a passing smoke.
+  local status=$?
   docker rm -f "$name" >/dev/null 2>&1 || true
-  rm -rf "$content" "$body" "$payload"
+  if [[ -n "${content:-}" && -d "${content}" ]]; then
+    docker run --rm --user root --entrypoint chmod \
+      -v "${content}:/out" "$image" -R a+rwX /out >/dev/null 2>&1 || true
+  fi
+  rm -rf "${content:-}" "${body:-}" "${payload:-}" || true
+  exit "$status"
 }
 trap cleanup EXIT
 
