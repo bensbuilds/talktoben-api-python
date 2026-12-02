@@ -254,3 +254,23 @@ async def test_watch_defaults_blank_region(monkeypatch: pytest.MonkeyPatch):
     with pytest.raises(asyncio.CancelledError):
         await watch(store, bucket="b", region="  ", interval_seconds=10)
     assert seen == {"service": "s3", "region": "us-east-2"}
+
+
+async def test_watch_stops_quietly_when_client_cannot_be_built(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    """A client that cannot be built logs once and returns instead of killing the task."""
+
+    def broken_client(*_args, **_kwargs):
+        raise ValueError("no credentials")
+
+    async def never_sleeps(_seconds: int) -> None:
+        raise AssertionError("watch should not poll without a client")
+
+    monkeypatch.setattr(store_module.boto3, "client", broken_client)
+    monkeypatch.setattr(store_module.asyncio, "sleep", never_sleeps)
+    store = ContentStore(Bundle(profile=None, knowledge=None, audiences={}, source="x"))
+    with caplog.at_level(logging.ERROR, logger="talktoben"):
+        await watch(store, bucket="b", region="us-east-2", interval_seconds=10)
+    assert "content watch stopped; S3 client failed" in caplog.text
+    assert store.current.source == "x"
