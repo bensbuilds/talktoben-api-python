@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
+from botocore.exceptions import ClientError
 
 from app.content import load_content
 from app.content import s3 as s3_module
@@ -191,7 +192,9 @@ class FakeS3:
         self.list_calls: list[dict] = []
 
     def get_object(self, *, Bucket: str, Key: str) -> dict:
-        """Return the object body for `Key`."""
+        """Return the object body for `Key`, or raise NoSuchKey like boto3."""
+        if Key not in self.objects:
+            raise ClientError({"Error": {"Code": "NoSuchKey", "Message": "missing"}}, "GetObject")
         return {"Body": io.BytesIO(self.objects[Key])}
 
     def list_objects_v2(self, **kwargs) -> dict:

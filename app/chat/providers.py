@@ -9,7 +9,8 @@ from typing import Protocol
 
 from openai import AsyncOpenAI
 
-from app.content.loader import Bundle, with_audience_guidance
+from app.content.loader import with_audience_guidance
+from app.content.store import ContentStore
 from app.models import ChatMessage, ChatRequest
 
 MAX_MESSAGES = 40
@@ -76,18 +77,20 @@ class StubCompleter:
 class OpenAICompleter:
     """Completer that streams replies from OpenAI."""
 
-    def __init__(self, *, api_key: str, model: str, max_output_tokens: int, bundle: Bundle) -> None:
-        """Create the OpenAI client and cache the base system prompt."""
+    def __init__(
+        self, *, api_key: str, model: str, max_output_tokens: int, content: ContentStore
+    ) -> None:
+        """Create the OpenAI client. Prompts come from `content` on each reply."""
         self._client = AsyncOpenAI(api_key=api_key)
         self._model = model
         self._max_output_tokens = max_output_tokens
-        self._bundle = bundle
-        self._base_prompt = bundle.knowledge.system_prompt()
+        self._content = content
 
     async def stream(self, messages: list[ChatMessage], audience_id: str) -> AsyncIterator[dict]:
         """Stream OpenAI completion tokens for the transcript."""
-        prompt = self._base_prompt
-        audience = self._bundle.lookup_audience(audience_id)
+        bundle = self._content.current
+        prompt = bundle.knowledge.system_prompt()
+        audience = bundle.lookup_audience(audience_id)
         if audience:
             prompt = with_audience_guidance(prompt, audience)
         openai_messages = [{"role": "system", "content": prompt}]

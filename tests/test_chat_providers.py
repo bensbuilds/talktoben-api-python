@@ -18,6 +18,7 @@ from app.chat.providers import (
     validate_chat_request,
 )
 from app.content.loader import load_dir
+from app.content.store import ContentStore
 from app.models import ChatMessage, ChatRequest
 
 
@@ -212,7 +213,10 @@ def fake_openai(monkeypatch: pytest.MonkeyPatch) -> type[FakeOpenAI]:
 def make_completer(content_dir: Path) -> OpenAICompleter:
     """Create a completer over the synthetic content bundle."""
     return OpenAICompleter(
-        api_key="sk-test", model="m", max_output_tokens=123, bundle=load_dir(content_dir)
+        api_key="sk-test",
+        model="m",
+        max_output_tokens=123,
+        content=ContentStore(load_dir(content_dir)),
     )
 
 

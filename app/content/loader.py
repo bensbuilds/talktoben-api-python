@@ -30,6 +30,8 @@ class Bundle:
     knowledge: KnowledgeBundle
     audiences: dict[str, Audience]
     source: str
+    # Manifest revision the bundle was read from. Local directory loads leave it empty.
+    revision: str = ""
 
     def lookup_audience(self, audience_id: str | None) -> Audience | None:
         """Return the audience for `audience_id`, or `None` when absent or unknown."""
