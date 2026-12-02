@@ -152,16 +152,21 @@ async def post_chat(req: ChatRequest) -> StreamingResponse:
     bundle: Bundle = app.state.content.current
     audience = bundle.lookup_audience(req.audience)
     audience_id = audience.id if audience else ""
-    await asyncio.to_thread(
-        _append_jsonl,
-        app.state.settings.chat_question_log_path,
-        {
-            "id": uuid.uuid4().hex,
-            "createdAt": datetime.now(UTC).isoformat(),
-            "question": req.messages[-1].content,
-            "audience": audience_id,
-        },
-    )
+    # Best-effort, same as the Go API: a missing or read-only log must not fail the reply.
+    # The image runs as nobody and cannot create directories under root-owned /app.
+    try:
+        await asyncio.to_thread(
+            _append_jsonl,
+            app.state.settings.chat_question_log_path,
+            {
+                "id": uuid.uuid4().hex,
+                "createdAt": datetime.now(UTC).isoformat(),
+                "question": req.messages[-1].content,
+                "audience": audience_id,
+            },
+        )
+    except OSError:
+        logger.warning("chat question log failed", exc_info=True)
 
     async def event_stream():
         """Yield SSE frames, emitting an `error` event on failure."""

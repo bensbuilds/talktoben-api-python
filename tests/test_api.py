@@ -43,6 +43,23 @@ def test_chat_stub_sse(client: TestClient):
     assert text.rstrip().endswith("event: done\ndata: {}")
 
 
+def test_chat_continues_when_question_log_is_unwritable(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, caplog
+):
+    """A question-log write error is logged and the reply still streams."""
+
+    def refuse_write(path: str, entry: dict) -> None:
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(main, "_append_jsonl", refuse_write)
+    with caplog.at_level(logging.WARNING, logger="talktoben"):
+        text = stream_chat(client, chat_body("Still there?"))
+    assert "event: token" in text
+    assert text.rstrip().endswith("event: done\ndata: {}")
+    assert "chat question log failed" in caplog.text
+    assert "read-only file system" in caplog.text
+
+
 def test_chat_logs_question_and_audience(client: TestClient, log_dir: Path):
     """Each chat appends the latest question and resolved audience to the log."""
     stream_chat(client, chat_body("Known audience?", audience=" example "))
