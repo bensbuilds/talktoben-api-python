@@ -46,10 +46,9 @@ paths:
         - name: for
           in: query
           required: false
-          description: Audience overlay id (lowercase slug).
+          description: Optional audience overlay id (lowercase slug). Empty or unknown values fall back to the default profile.
           schema:
             type: string
-            pattern: '^[a-z][a-z0-9-]{0,62}$'
       responses:
         "200":
           description: The current public profile.
@@ -123,7 +122,15 @@ paths:
           content:
             text/event-stream:
               schema:
-                type: string
+                type: object
+                required: [event, data]
+                properties:
+                  event:
+                    type: string
+                    enum: [token, done, error]
+                  data:
+                    type: string
+                    description: JSON-encoded payload for the event (`{"text":"..."}`, `{}`, or `{"error":"..."}`).
         "400":
           description: The request failed validation.
           content:
@@ -258,8 +265,7 @@ components:
             $ref: "#/components/schemas/ChatMessage"
         audience:
           type: string
-          description: Optional audience overlay id (same as profile `for`).
-          pattern: '^[a-z][a-z0-9-]{0,62}$'
+          description: Optional audience overlay id (same as profile `for`). Empty or unknown values fall back to the default profile.
     ChatMessage:
       type: object
       additionalProperties: false
@@ -283,8 +289,7 @@ components:
           maxLength: 4000
         reply:
           type: string
-          maxLength: 8000
-          description: The assistant reply that indicated the notes lacked an answer.
+          description: The assistant reply that indicated the notes lacked an answer. Values longer than 8,000 characters are truncated server-side.
     AskBenResponse:
       type: object
       additionalProperties: false

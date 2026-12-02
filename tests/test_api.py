@@ -115,17 +115,20 @@ def test_chat_invalid_does_not_log(client: TestClient, log_dir: Path):
         {"messages": "nope"},
     ],
 )
-def test_chat_schema_errors_return_422(client: TestClient, body):
-    """Malformed bodies are rejected by FastAPI schema validation."""
-    assert client.post("/api/chat", json=body).status_code == 422
+def test_chat_schema_errors_return_400(client: TestClient, body):
+    """Malformed bodies are rejected with 400 and the shared error envelope."""
+    response = client.post("/api/chat", json=body)
+    assert response.status_code == 400
+    assert "error" in response.json()
 
 
-def test_chat_malformed_json_returns_422(client: TestClient):
-    """Non-JSON bodies are rejected."""
+def test_chat_malformed_json_returns_400(client: TestClient):
+    """Non-JSON bodies are rejected with 400."""
     response = client.post(
         "/api/chat", content="{not json", headers={"Content-Type": "application/json"}
     )
-    assert response.status_code == 422
+    assert response.status_code == 400
+    assert "error" in response.json()
 
 
 def test_chat_stream_failure_emits_error_event(client: TestClient, caplog):
@@ -248,35 +251,44 @@ def test_ask_ben_records_question(client: TestClient, log_dir: Path):
     """A question is trimmed and appended to the ask-ben log."""
     response = client.post(
         "/api/ask-ben",
-        json={"question": "  What about X?  ", "reply": "Not sure", "audience": " example "},
+        json={"question": "  What about X?  ", "reply": "  Not sure  "},
     )
-    assert response.status_code == 200
-    assert response.json() == {"ok": True}
+    assert response.status_code == 202
+    body = response.json()
+    assert body["id"]
+    assert body["message"]
     [entry] = read_jsonl(log_dir / "ask-ben.jsonl")
+    assert entry["id"] == body["id"]
     assert entry["question"] == "What about X?"
     assert entry["reply"] == "Not sure"
-    assert entry["audience"] == "example"
 
 
-def test_ask_ben_defaults(client: TestClient, log_dir: Path):
-    """Reply and audience are optional."""
-    assert client.post("/api/ask-ben", json={"question": "Hi"}).status_code == 200
-    [entry] = read_jsonl(log_dir / "ask-ben.jsonl")
-    assert entry["reply"] == ""
-    assert entry["audience"] == ""
+def test_ask_ben_defaults_and_truncates_reply(client: TestClient, log_dir: Path):
+    """Reply is optional and truncated at 8,000 characters."""
+    assert client.post("/api/ask-ben", json={"question": "Hi"}).status_code == 202
+    assert (
+        client.post("/api/ask-ben", json={"question": "Long", "reply": "x" * 9000}).status_code
+        == 202
+    )
+    entries = read_jsonl(log_dir / "ask-ben.jsonl")
+    assert entries[0]["reply"] == ""
+    assert len(entries[1]["reply"]) == 8000
 
 
-def test_ask_ben_blank_question(client: TestClient, log_dir: Path):
-    """A blank question is rejected and not logged."""
+def test_ask_ben_blank_or_oversized_question(client: TestClient, log_dir: Path):
+    """Blank or overly long questions are rejected and not logged."""
     response = client.post("/api/ask-ben", json={"question": "   "})
     assert response.status_code == 400
     assert response.json() == {"error": "question is required"}
+    too_long = client.post("/api/ask-ben", json={"question": "a" * 4001})
+    assert too_long.status_code == 400
+    assert too_long.json() == {"error": "question is too long"}
     assert not (log_dir / "ask-ben.jsonl").exists()
 
 
-def test_ask_ben_missing_question_returns_422(client: TestClient):
-    """A missing question fails schema validation."""
-    assert client.post("/api/ask-ben", json={}).status_code == 422
+def test_ask_ben_missing_question_returns_400(client: TestClient):
+    """A missing question fails schema validation with 400."""
+    assert client.post("/api/ask-ben", json={}).status_code == 400
 
 
 class FakeHttpxClient:
@@ -313,7 +325,7 @@ def fake_httpx(monkeypatch: pytest.MonkeyPatch) -> type[FakeHttpxClient]:
 def test_ask_ben_webhook_called(make_client, fake_httpx):
     """When configured, the entry is also posted to the webhook."""
     with make_client(ASK_BEN_WEBHOOK_URL="https://hooks.example/ben") as client:
-        assert client.post("/api/ask-ben", json={"question": "Hi"}).status_code == 200
+        assert client.post("/api/ask-ben", json={"question": "Hi"}).status_code == 202
     [(url, payload)] = fake_httpx.posts
     assert url == "https://hooks.example/ben"
     assert payload["question"] == "Hi"
@@ -327,7 +339,8 @@ def test_ask_ben_webhook_failure_is_swallowed(make_client, fake_httpx, caplog):
         make_client(ASK_BEN_WEBHOOK_URL="https://hooks.example/ben") as client,
     ):
         response = client.post("/api/ask-ben", json={"question": "Hi"})
-    assert response.json() == {"ok": True}
+    assert response.status_code == 202
+    assert "id" in response.json()
     assert "ask-ben webhook failed" in caplog.text
 
 

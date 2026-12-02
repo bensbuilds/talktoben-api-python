@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 AudienceID = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 
@@ -157,6 +157,8 @@ class Audience(BaseModel):
 class ChatMessage(BaseModel):
     """A single chat turn from the user or assistant."""
 
+    model_config = ConfigDict(extra="forbid")
+
     role: Literal["user", "assistant"]
     content: str
 
@@ -164,16 +166,26 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     """Body for `POST /api/chat`."""
 
+    model_config = ConfigDict(extra="forbid")
+
     messages: list[ChatMessage]
-    audience: str | None = None
+    audience: str = ""
 
 
 class AskBenRequest(BaseModel):
     """Body for `POST /api/ask-ben`."""
 
+    model_config = ConfigDict(extra="forbid")
+
     question: str
     reply: str = ""
-    audience: str | None = None
+
+
+class AskBenResponse(BaseModel):
+    """Response for `POST /api/ask-ben`."""
+
+    id: str
+    message: str
 
 
 class Health(BaseModel):
