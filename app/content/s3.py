@@ -2,15 +2,33 @@
 
 from __future__ import annotations
 
+import json
+
 import boto3
+from botocore.exceptions import ClientError
 
 from app.content.loader import Bundle, load_audiences_map, load_knowledge_map
 from app.models import Profile
+
+# Written last by the knowledge sync. Its revision marks a complete upload.
+MANIFEST_KEY = "manifest.json"
 
 
 def load_s3(*, bucket: str, region: str) -> Bundle:
     """Load a content bundle from an S3 bucket."""
     client = boto3.client("s3", region_name=region.strip() or "us-east-2")
+    return load_s3_with(client, bucket=bucket)
+
+
+def load_s3_with(client, *, bucket: str) -> Bundle:
+    """Read a full content set.
+
+    The manifest revision is read before and after the reads. If it changed in
+    between, a sync landed mid-load, so this raises and the next check retries
+    instead of mixing two revisions.
+    """
+    before = read_revision(client, bucket=bucket)
+
     profile_raw = _get_object(client, bucket, "profile.json")
     profile = Profile.model_validate_json(profile_raw)
     profile.validate_document()
@@ -29,9 +47,37 @@ def load_s3(*, bucket: str, region: str) -> Bundle:
         audience_files[key.rsplit("/", 1)[-1]] = _get_object(client, bucket, key)
     audiences = load_audiences_map(audience_files)
 
+    after = read_revision(client, bucket=bucket)
+    if after != before:
+        raise ValueError(
+            f"content revision changed while loading ({before!r} -> {after!r}); "
+            "retrying on next check"
+        )
+
     return Bundle(
-        profile=profile, knowledge=knowledge, audiences=audiences, source=f"s3://{bucket}"
+        profile=profile,
+        knowledge=knowledge,
+        audiences=audiences,
+        source=f"s3://{bucket}",
+        revision=before,
     )
+
+
+def read_revision(client, *, bucket: str) -> str:
+    """Return the revision in `manifest.json`, or "" when the manifest is absent."""
+    try:
+        raw = _get_object(client, bucket, MANIFEST_KEY)
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") == "NoSuchKey":
+            return ""
+        raise
+    try:
+        doc = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"parse {MANIFEST_KEY}: {exc}") from exc
+    if not isinstance(doc, dict):
+        raise ValueError(f"parse {MANIFEST_KEY}: expected a JSON object")
+    return str(doc.get("revision", "")).strip()
 
 
 def _get_object(client, bucket: str, key: str) -> bytes:

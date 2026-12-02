@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
@@ -18,6 +19,7 @@ from app.chat.providers import OpenAICompleter, StubCompleter, sse_pack, validat
 from app.config import Settings, get_settings
 from app.content import load_content
 from app.content.loader import Bundle
+from app.content.store import ContentStore, watch
 from app.models import AskBenRequest, ChatRequest, ErrorBody, Health, Profile
 
 logger = logging.getLogger("talktoben")
@@ -34,7 +36,7 @@ def _setup_logging(settings: Settings) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load content and the chat completer at startup."""
+    """Load content and the chat completer at startup, then watch S3 for updates."""
     settings = get_settings()
     _setup_logging(settings)
     bundle = load_content(
@@ -42,6 +44,7 @@ async def lifespan(app: FastAPI):
         region=settings.aws_region,
         content_dir=settings.content_dir,
     )
+    store = ContentStore(bundle)
     provider = settings.resolved_provider()
     completer: OpenAICompleter | StubCompleter
     if provider == "openai":
@@ -49,20 +52,36 @@ async def lifespan(app: FastAPI):
             api_key=settings.openai_api_key,
             model=settings.openai_model,
             max_output_tokens=settings.openai_max_output_tokens,
-            bundle=bundle,
+            content=store,
         )
     else:
         completer = StubCompleter()
     app.state.settings = settings
-    app.state.bundle = bundle
+    app.state.content = store
     app.state.completer = completer
     logger.info(
-        "ready provider=%s content=%s audiences=%s",
+        "ready provider=%s content=%s revision=%s audiences=%s",
         provider,
         bundle.source,
+        bundle.revision,
         len(bundle.audiences),
     )
-    yield
+    watcher = None
+    bucket = settings.content_s3_bucket.strip()
+    if bucket:
+        watcher = asyncio.create_task(
+            watch(
+                store,
+                bucket=bucket,
+                region=settings.aws_region,
+                interval_seconds=settings.content_poll_seconds,
+            )
+        )
+    try:
+        yield
+    finally:
+        if watcher is not None:
+            watcher.cancel()
 
 
 app = FastAPI(title="TalkToBen API", version="0.4.0", lifespan=lifespan)
@@ -115,7 +134,7 @@ def health() -> Health:
 @app.get("/api/profile", response_model=Profile, response_model_exclude_none=True)
 def get_profile(for_: str | None = Query(default=None, alias="for")) -> Profile:
     """Return the public profile, optionally tailored via `?for=<audience>`."""
-    return _profile_for(app.state.bundle, for_)
+    return _profile_for(app.state.content.current, for_)
 
 
 @app.post("/api/chat")
@@ -126,7 +145,7 @@ async def post_chat(req: ChatRequest) -> StreamingResponse:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    bundle: Bundle = app.state.bundle
+    bundle: Bundle = app.state.content.current
     audience = bundle.lookup_audience(req.audience)
     audience_id = audience.id if audience else ""
     _append_jsonl(

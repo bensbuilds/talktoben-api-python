@@ -426,7 +426,7 @@ def test_transcribe_provider_failure(make_client, fake_transcribe, caplog):
 def test_lifespan_stub_provider(client: TestClient):
     """The stub provider is wired when no key is configured."""
     assert isinstance(main.app.state.completer, StubCompleter)
-    assert main.app.state.bundle.profile.displayName == "Ben"
+    assert main.app.state.content.current.profile.displayName == "Ben"
 
 
 def test_lifespan_openai_provider(make_client):

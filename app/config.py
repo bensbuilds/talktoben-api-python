@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     chat_question_log_path: str = "data/chat-questions.jsonl"
     content_s3_bucket: str = ""
     content_dir: str = ""
+    # How often a running API checks the S3 manifest for a new content revision.
+    content_poll_seconds: int = Field(default=60, ge=10, le=3600)
     aws_region: str = "us-east-2"
 
     @field_validator("cors_allowed_origin")
