@@ -47,3 +47,15 @@ jobs:
           CONTENT_DIR: ${{ github.workspace }}/testdata/content
           CHAT_PROVIDER: stub
         run: uv run pytest
+
+  image:
+    name: Image smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build image
+        run: docker build -t talktoben-api-python:smoke .
+
+      - name: Smoke test image
+        run: bash scripts/smoke-image.sh talktoben-api-python:smoke
