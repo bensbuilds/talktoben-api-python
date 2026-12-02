@@ -104,11 +104,11 @@ def load_content(*, bucket: str, region: str, content_dir: str) -> Bundle:
     bucket = bucket.strip()
     content_dir = content_dir.strip()
     if bucket:
+        # Imported here because app.content.s3 imports this module; a top-level
+        # import would be circular.
         from app.content.s3 import load_s3
 
-        bundle = load_s3(bucket=bucket, region=region)
-        bundle.source = f"s3://{bucket}"
-        return bundle
+        return load_s3(bucket=bucket, region=region)
     if not content_dir:
         raise ValueError(
             "set CONTENT_S3_BUCKET or CONTENT_DIR (clone bensbuilds/talktoben-knowledge)"

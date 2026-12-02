@@ -7,6 +7,7 @@ import json
 import boto3
 from botocore.exceptions import ClientError
 
+from app.config import DEFAULT_AWS_REGION
 from app.content.loader import Bundle, load_audiences_map, load_knowledge_map
 from app.models import Profile
 
@@ -16,7 +17,7 @@ MANIFEST_KEY = "manifest.json"
 
 def load_s3(*, bucket: str, region: str) -> Bundle:
     """Load a content bundle from an S3 bucket."""
-    client = boto3.client("s3", region_name=region.strip() or "us-east-2")
+    client = boto3.client("s3", region_name=region.strip() or DEFAULT_AWS_REGION)
     return load_s3_with(client, bucket=bucket)
 
 

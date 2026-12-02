@@ -7,6 +7,7 @@ import logging
 
 import boto3
 
+from app.config import DEFAULT_AWS_REGION
 from app.content.loader import Bundle
 from app.content.s3 import load_s3_with, read_revision
 
@@ -58,7 +59,7 @@ def refresh_once(store: ContentStore, client, *, bucket: str) -> None:
 
 async def watch(store: ContentStore, *, bucket: str, region: str, interval_seconds: int) -> None:
     """Check the manifest every `interval_seconds` until the task is cancelled."""
-    client = boto3.client("s3", region_name=region.strip() or "us-east-2")
+    client = boto3.client("s3", region_name=region.strip() or DEFAULT_AWS_REGION)
     while True:
         await asyncio.sleep(interval_seconds)
         await asyncio.to_thread(refresh_once, store, client, bucket=bucket)
