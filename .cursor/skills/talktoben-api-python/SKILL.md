@@ -40,6 +40,10 @@ uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=100
 
 `scripts/smoke-image.sh` runs the built image as its default user with `CHAT_PROVIDER=stub`. `POST /api/chat` must return 200, end in `event: done`, and append the question to `/app/data/chat-questions.jsonl`. CI does this on every pull request. Deploy does it after `docker build` and before push or rollout.
 
+## Docs
+
+Update `README.md` in the same change when hosts, CI, or deploy facts change. Public URLs are `https://api.python.talktoben.ai` and `https://python.talktoben.ai`. The Express hostname is a rollback fallback in `docs/deploy.md`. The CI blurb includes the contract job that checks responses against `openapi.yaml`. A job with `continue-on-error` is report-only. If visitor-facing storage or routes change, also update `talktoben.ai` `components/under-the-hood.tsx` and `talktoben-knowledge` `knowledge/site.md`. Follow `portfolio-docs` for the full map.
+
 ## Related
 
 - Reference: `talktoben-api-go`
