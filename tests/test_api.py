@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -363,6 +364,20 @@ def test_append_jsonl_creates_parent_dirs(tmp_path: Path):
     main._append_jsonl(str(target), {"k": "é"})
     main._append_jsonl(str(target), {"k": 2})
     assert read_jsonl(target) == [{"k": "é"}, {"k": 2}]
+
+
+def test_append_jsonl_keeps_lines_whole_under_concurrency(tmp_path: Path):
+    """Appends from many worker threads each land as one complete line."""
+    target = tmp_path / "log.jsonl"
+    padding = "x" * 4000
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(
+            pool.map(
+                lambda n: main._append_jsonl(str(target), {"n": n, "pad": padding}), range(200)
+            )
+        )
+    entries = read_jsonl(target)
+    assert sorted(entry["n"] for entry in entries) == list(range(200))
 
 
 def test_run_invokes_uvicorn(monkeypatch: pytest.MonkeyPatch):
