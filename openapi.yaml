@@ -57,60 +57,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Profile"
-  /api/transcribe:
-    post:
-      operationId: postTranscribe
-      summary: Transcribe a short microphone recording
-      description: |
-        Accepts multipart form field `audio` (webm/wav/mp3/mp4/ogg) and
-        returns `{ "text": "..." }` via OpenAI Whisper when OPENAI_API_KEY
-        is configured.
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              required: [audio]
-              properties:
-                audio:
-                  type: string
-                  format: binary
-      responses:
-        "200":
-          description: Transcript text.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [text]
-                properties:
-                  text:
-                    type: string
-        "400":
-          description: Missing audio field.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "413":
-          description: Audio payload too large.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "502":
-          description: Transcription provider failed.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "503":
-          description: Transcription is not configured.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
   /api/ask-ben:
     post:
       operationId: postAskBen

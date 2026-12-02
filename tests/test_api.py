@@ -1,4 +1,4 @@
-"""HTTP-level tests: chat SSE, validation, CORS, ask-ben, transcribe, lifespan."""
+"""HTTP-level tests: chat SSE, validation, CORS, ask-ben, lifespan."""
 
 from __future__ import annotations
 
@@ -318,107 +318,6 @@ def test_ask_ben_without_webhook_does_not_post(client: TestClient, fake_httpx):
     """No webhook URL means no outbound call."""
     client.post("/api/ask-ben", json={"question": "Hi"})
     assert fake_httpx.posts == []
-
-
-# --- transcribe ------------------------------------------------------------
-
-
-class FakeTranscriptions:
-    """Fake `audio.transcriptions` resource."""
-
-    calls: list[dict] = []
-    error: Exception | None = None
-
-    async def create(self, **kwargs):
-        """Return canned text or raise the configured error."""
-        FakeTranscriptions.calls.append(kwargs)
-        if FakeTranscriptions.error:
-            raise FakeTranscriptions.error
-        return SimpleNamespace(text="hello world")
-
-
-class FakeAsyncOpenAI:
-    """Stand-in for AsyncOpenAI exposing only transcription."""
-
-    def __init__(self, *, api_key: str) -> None:
-        self.api_key = api_key
-        self.audio = SimpleNamespace(transcriptions=FakeTranscriptions())
-
-
-@pytest.fixture()
-def fake_transcribe(monkeypatch: pytest.MonkeyPatch) -> type[FakeTranscriptions]:
-    """Replace AsyncOpenAI used by the transcribe route."""
-    FakeTranscriptions.calls = []
-    FakeTranscriptions.error = None
-    monkeypatch.setattr(main, "AsyncOpenAI", FakeAsyncOpenAI)
-    return FakeTranscriptions
-
-
-def test_transcribe_not_configured(client: TestClient):
-    """Without an OpenAI key transcription is unavailable."""
-    response = client.post("/api/transcribe", files={"audio": ("a.webm", b"data", "audio/webm")})
-    assert response.status_code == 503
-    assert response.json() == {"error": "transcription is not configured"}
-
-
-def test_transcribe_success(make_client, fake_transcribe):
-    """Audio is forwarded to Whisper and the text returned."""
-    with make_client(OPENAI_API_KEY="sk-test") as client:
-        response = client.post(
-            "/api/transcribe", files={"audio": ("clip.webm", b"bytes", "audio/webm")}
-        )
-    assert response.status_code == 200
-    assert response.json() == {"text": "hello world"}
-    [call] = fake_transcribe.calls
-    assert call["model"] == "whisper-1"
-    assert call["file"] == ("clip.webm", b"bytes", "audio/webm")
-
-
-def test_transcribe_missing_field_returns_422(make_client, fake_transcribe):
-    """The multipart `audio` field is required."""
-    with make_client(OPENAI_API_KEY="sk-test") as client:
-        assert client.post("/api/transcribe", data={"x": "y"}).status_code == 422
-
-
-def test_transcribe_empty_audio(make_client, fake_transcribe):
-    """An empty upload is rejected."""
-    with make_client(OPENAI_API_KEY="sk-test") as client:
-        response = client.post("/api/transcribe", files={"audio": ("a.webm", b"", "audio/webm")})
-    assert response.status_code == 400
-    assert response.json() == {"error": "missing audio field"}
-    assert fake_transcribe.calls == []
-
-
-def test_transcribe_too_large(make_client, fake_transcribe):
-    """Uploads over 25 MiB are rejected before reaching OpenAI."""
-    big = b"\0" * (25 * 1024 * 1024 + 1)
-    with make_client(OPENAI_API_KEY="sk-test") as client:
-        response = client.post("/api/transcribe", files={"audio": ("a.webm", big, "audio/webm")})
-    assert response.status_code == 413
-    assert response.json() == {"error": "audio payload too large"}
-    assert fake_transcribe.calls == []
-
-
-def test_transcribe_at_limit_is_accepted(make_client, fake_transcribe):
-    """Exactly 25 MiB is allowed."""
-    ok = b"\0" * (25 * 1024 * 1024)
-    with make_client(OPENAI_API_KEY="sk-test") as client:
-        response = client.post("/api/transcribe", files={"audio": ("a.webm", ok, "audio/webm")})
-    assert response.status_code == 200
-
-
-def test_transcribe_provider_failure(make_client, fake_transcribe, caplog):
-    """Provider errors become a generic 502 without leaking details."""
-    fake_transcribe.error = RuntimeError("secret upstream detail")
-    with (
-        caplog.at_level(logging.ERROR, logger="talktoben"),
-        make_client(OPENAI_API_KEY="sk-test") as client,
-    ):
-        response = client.post("/api/transcribe", files={"audio": ("a.webm", b"x", "audio/webm")})
-    assert response.status_code == 502
-    assert response.json() == {"error": "transcription provider failed"}
-    assert "secret upstream detail" not in response.text
-    assert "transcribe failed" in caplog.text
 
 
 # --- lifespan / runtime ----------------------------------------------------
