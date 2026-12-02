@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -26,6 +27,10 @@ logger = logging.getLogger("talktoben")
 
 # Upload size cap for audio sent to transcription (25 MiB).
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
+
+# Serializes appends to the JSONL logs. Writes run in worker threads, so two
+# requests could otherwise interleave their lines.
+_jsonl_lock = threading.Lock()
 
 
 def _setup_logging(settings: Settings) -> None:
@@ -151,7 +156,8 @@ async def post_chat(req: ChatRequest) -> StreamingResponse:
     bundle: Bundle = app.state.content.current
     audience = bundle.lookup_audience(req.audience)
     audience_id = audience.id if audience else ""
-    _append_jsonl(
+    await asyncio.to_thread(
+        _append_jsonl,
         app.state.settings.chat_question_log_path,
         {
             "id": uuid.uuid4().hex,
@@ -187,7 +193,7 @@ async def post_ask_ben(req: AskBenRequest):
         "reply": req.reply,
         "audience": (req.audience or "").strip(),
     }
-    _append_jsonl(settings.ask_ben_log_path, entry)
+    await asyncio.to_thread(_append_jsonl, settings.ask_ben_log_path, entry)
     if settings.ask_ben_webhook_url:
         try:
             async with httpx.AsyncClient(timeout=10) as client:
@@ -233,11 +239,13 @@ async def http_error_handler(_request: Request, exc: HTTPException):
 
 
 def _append_jsonl(path: str, entry: dict) -> None:
-    """Append one JSON line to `path`."""
+    """Append one JSON line to `path`. Safe to call from worker threads."""
     target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry, separators=(",", ":")) + "\n")
+    line = json.dumps(entry, separators=(",", ":")) + "\n"
+    with _jsonl_lock:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("a", encoding="utf-8") as handle:
+            handle.write(line)
 
 
 def run() -> None:
