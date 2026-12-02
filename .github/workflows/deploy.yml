@@ -3,6 +3,10 @@ name: Deploy API image
 on:
   push:
     branches: [main]
+    # The image never reads Markdown from this repo (content loads from S3 or CONTENT_DIR).
+    paths-ignore:
+      - "**/*.md"
+      - ".cursor/**"
   workflow_dispatch:
 
 permissions:
