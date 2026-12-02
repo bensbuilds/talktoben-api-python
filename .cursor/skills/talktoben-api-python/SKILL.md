@@ -33,7 +33,7 @@ uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=100
 - [ ] Update `talktoben-openapi`, then copy `openapi.yaml` into both API repos
 - [ ] Mirror Go validation messages where clients depend on them
 - [ ] Keep Allow-Headers `Content-Type, Accept`
-- [ ] Size limits on chat / transcribe
+- [ ] Size limits on chat
 - [ ] Tests + docstrings still at 100%
 
 ## Related
