@@ -167,12 +167,14 @@ def test_load_content_from_dir(content_dir: Path):
 
 
 def test_load_content_prefers_s3(monkeypatch: pytest.MonkeyPatch, content_dir: Path):
-    """A bucket takes precedence and overrides the bundle source."""
+    """A bucket takes precedence over the local directory."""
     seen: dict = {}
 
     def fake_load_s3(*, bucket: str, region: str) -> Bundle:
         seen.update(bucket=bucket, region=region)
-        return load_dir(content_dir)
+        bundle = load_dir(content_dir)
+        bundle.source = f"s3://{bucket}"  # same source load_s3_with sets
+        return bundle
 
     monkeypatch.setattr(s3_module, "load_s3", fake_load_s3)
     bundle = load_content(bucket=" my-bucket ", region="eu-west-1", content_dir=str(content_dir))

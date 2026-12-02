@@ -24,6 +24,9 @@ from app.models import AskBenRequest, ChatRequest, ErrorBody, Health, Profile
 
 logger = logging.getLogger("talktoben")
 
+# Upload size cap for audio sent to transcription (25 MiB).
+MAX_AUDIO_BYTES = 25 * 1024 * 1024
+
 
 def _setup_logging(settings: Settings) -> None:
     """Configure root logging from settings."""
@@ -200,9 +203,9 @@ async def post_transcribe(audio: UploadFile = File(...)):
     settings: Settings = app.state.settings
     if not settings.openai_api_key.strip():
         raise HTTPException(status_code=503, detail="transcription is not configured")
-    # Match Go MaxBytesReader-style guard (25 MiB).
-    raw = await audio.read(25 * 1024 * 1024 + 1)
-    if len(raw) > 25 * 1024 * 1024:
+    # Read one byte past the cap so an oversized upload is rejected, not truncated.
+    raw = await audio.read(MAX_AUDIO_BYTES + 1)
+    if len(raw) > MAX_AUDIO_BYTES:
         raise HTTPException(status_code=413, detail="audio payload too large")
     if not raw:
         raise HTTPException(status_code=400, detail="missing audio field")

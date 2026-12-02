@@ -8,6 +8,8 @@ from functools import lru_cache
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEFAULT_AWS_REGION = "us-east-2"
+
 
 class Settings(BaseSettings):
     """Process settings loaded from env vars and `.env`."""
@@ -30,7 +32,7 @@ class Settings(BaseSettings):
     content_dir: str = ""
     # How often a running API checks the S3 manifest for a new content revision.
     content_poll_seconds: int = Field(default=60, ge=10, le=3600)
-    aws_region: str = "us-east-2"
+    aws_region: str = DEFAULT_AWS_REGION
 
     @field_validator("cors_allowed_origin")
     @classmethod
