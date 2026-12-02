@@ -9,4 +9,4 @@ alwaysApply: false
 - Keep settings in `app/config.py` (pydantic-settings). Validate provider selection at startup.
 - Content loading lives in `app/content/` — mirror Go `internal/content` semantics.
 - Stream chat with `text/event-stream` and `event: token|done|error` lines matching the Go API.
-- Enforce body/upload size limits for chat and transcribe.
+- Enforce body size limits for chat.
