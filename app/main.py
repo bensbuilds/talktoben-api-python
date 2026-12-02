@@ -11,9 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from openai import AsyncOpenAI
 
 from app.chat.providers import OpenAICompleter, StubCompleter, sse_pack, validate_chat_request
 from app.config import Settings, get_settings
@@ -23,9 +22,6 @@ from app.content.store import ContentStore, watch
 from app.models import AskBenRequest, ChatRequest, ErrorBody, Health, Profile
 
 logger = logging.getLogger("talktoben")
-
-# Upload size cap for audio sent to transcription (25 MiB).
-MAX_AUDIO_BYTES = 25 * 1024 * 1024
 
 
 def _setup_logging(settings: Settings) -> None:
@@ -195,34 +191,6 @@ async def post_ask_ben(req: AskBenRequest):
         except Exception:
             logger.exception("ask-ben webhook failed")
     return {"ok": True}
-
-
-@app.post("/api/transcribe")
-async def post_transcribe(audio: UploadFile = File(...)):
-    """Transcribe an uploaded audio clip with OpenAI Whisper."""
-    settings: Settings = app.state.settings
-    if not settings.openai_api_key.strip():
-        raise HTTPException(status_code=503, detail="transcription is not configured")
-    # Read one byte past the cap so an oversized upload is rejected, not truncated.
-    raw = await audio.read(MAX_AUDIO_BYTES + 1)
-    if len(raw) > MAX_AUDIO_BYTES:
-        raise HTTPException(status_code=413, detail="audio payload too large")
-    if not raw:
-        raise HTTPException(status_code=400, detail="missing audio field")
-    client = AsyncOpenAI(api_key=settings.openai_api_key)
-    try:
-        result = await client.audio.transcriptions.create(
-            model="whisper-1",
-            file=(
-                audio.filename or "audio.webm",
-                raw,
-                audio.content_type or "application/octet-stream",
-            ),
-        )
-    except Exception as exc:
-        logger.exception("transcribe failed")
-        raise HTTPException(status_code=502, detail="transcription provider failed") from exc
-    return {"text": result.text}
 
 
 @app.exception_handler(HTTPException)
