@@ -22,7 +22,7 @@ from app.content.store import ContentStore
 from app.models import ChatMessage, ChatRequest
 
 
-def req(*contents: str, audience: str | None = None, last_role: str = "user") -> ChatRequest:
+def req(*contents: str, audience: str = "", last_role: str = "user") -> ChatRequest:
     """Build a request of alternating roles ending with `last_role`."""
     roles = [last_role]
     for _ in contents[:-1]:

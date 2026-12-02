@@ -49,9 +49,7 @@ jobs:
         run: uv run pytest
 
   contract:
-    name: Contract (report only)
-    # Known drift against openapi.yaml is being fixed. Remove this flag once it is clean.
-    continue-on-error: true
+    name: Contract
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

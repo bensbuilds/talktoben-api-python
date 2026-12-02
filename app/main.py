@@ -13,14 +13,16 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.chat.providers import OpenAICompleter, StubCompleter, sse_pack, validate_chat_request
 from app.config import Settings, get_settings
 from app.content import load_content
 from app.content.loader import Bundle
 from app.content.store import ContentStore, watch
-from app.models import AskBenRequest, ChatRequest, ErrorBody, Health, Profile
+from app.models import AskBenRequest, AskBenResponse, ChatRequest, ErrorBody, Health, Profile
 
 logger = logging.getLogger("talktoben")
 
@@ -180,19 +182,21 @@ async def post_chat(req: ChatRequest) -> StreamingResponse:
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
-@app.post("/api/ask-ben")
-async def post_ask_ben(req: AskBenRequest):
+@app.post("/api/ask-ben", status_code=202, response_model=AskBenResponse)
+async def post_ask_ben(req: AskBenRequest) -> AskBenResponse:
     """Record a question for the real Ben."""
     settings: Settings = app.state.settings
     question = req.question.strip()
     if not question:
         raise HTTPException(status_code=400, detail="question is required")
+    if len(question) > 4000:
+        raise HTTPException(status_code=400, detail="question is too long")
+    reply = req.reply.strip()[:8000]
     entry = {
         "id": uuid.uuid4().hex,
         "createdAt": datetime.now(UTC).isoformat(),
         "question": question,
-        "reply": req.reply,
-        "audience": (req.audience or "").strip(),
+        "reply": reply,
     }
     await asyncio.to_thread(_append_jsonl, settings.ask_ben_log_path, entry)
     if settings.ask_ben_webhook_url:
@@ -201,14 +205,26 @@ async def post_ask_ben(req: AskBenRequest):
                 await client.post(settings.ask_ben_webhook_url, json=entry)
         except Exception:
             logger.exception("ask-ben webhook failed")
-    return {"ok": True}
+    return AskBenResponse(id=entry["id"], message="Thanks — this was sent to Ben to review.")
 
 
-@app.exception_handler(HTTPException)
-async def http_error_handler(_request: Request, exc: HTTPException):
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(_request: Request, _exc: RequestValidationError):
+    """Render schema and JSON errors as 400 with `{error}`, matching the Go API."""
+    return JSONResponse(
+        status_code=400, content=ErrorBody(error="invalid request body").model_dump()
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error_handler(_request: Request, exc: StarletteHTTPException):
     """Render HTTP errors as the shared `{error}` JSON envelope."""
     detail = exc.detail if isinstance(exc.detail, str) else "request failed"
-    return JSONResponse(status_code=exc.status_code, content=ErrorBody(error=detail).model_dump())
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=ErrorBody(error=detail).model_dump(),
+        headers=exc.headers,
+    )
 
 
 def _append_jsonl(path: str, entry: dict) -> None:
