@@ -211,6 +211,14 @@ components:
           description: Assistant greeting seeded into the chat transcript on first load.
         links:
           $ref: "#/components/schemas/ProfileLinks"
+        projects:
+          type: array
+          description: >
+            Public sites the chat may render as cards when a reply contains the
+            site URL. Omitted when empty. Card fields come from this list, not
+            from the model.
+          items:
+            $ref: "#/components/schemas/Project"
         audience:
           allOf:
             - $ref: "#/components/schemas/AudienceMeta"
@@ -251,6 +259,23 @@ components:
           type: string
         detail:
           type: string
+    Project:
+      type: object
+      additionalProperties: false
+      required: [id, name, url, summary]
+      description: A public site the chat can show as a card.
+      properties:
+        id:
+          type: string
+          description: Stable key, unique within the profile.
+        name:
+          type: string
+        url:
+          type: string
+          description: Absolute https URL. A reply that contains this URL may show the card.
+        summary:
+          type: string
+          description: One-line summary from the approved notes.
     ChatRequest:
       type: object
       additionalProperties: false
