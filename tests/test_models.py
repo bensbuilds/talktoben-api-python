@@ -28,6 +28,114 @@ def test_profile_valid():
             {"placeholder": False, "summary": "[Placeholder] text"},
             "marked final but still contains placeholder",
         ),
+        (
+            {
+                "placeholder": False,
+                "projects": [
+                    {
+                        "id": "site",
+                        "name": "Site",
+                        "url": "https://example.invalid",
+                        "summary": "[Placeholder]",
+                    }
+                ],
+            },
+            "marked final but still contains placeholder",
+        ),
+        (
+            {
+                "projects": [
+                    {
+                        "id": "site",
+                        "name": " ",
+                        "url": "https://example.invalid",
+                        "summary": "Summary",
+                    }
+                ]
+            },
+            "project 0 is incomplete",
+        ),
+        (
+            {
+                "projects": [
+                    {
+                        "id": "site",
+                        "name": "Site",
+                        "url": "http://example.invalid",
+                        "summary": "Summary",
+                    }
+                ]
+            },
+            "project 0 url must be https",
+        ),
+        (
+            {
+                "projects": [
+                    {
+                        "id": "site",
+                        "name": "Site",
+                        "url": "https://user@example.invalid",
+                        "summary": "Summary",
+                    }
+                ]
+            },
+            "project 0 url must be https",
+        ),
+        (
+            {
+                "projects": [
+                    {
+                        "id": "site",
+                        "name": "Site",
+                        "url": "https://:secret@example.invalid",
+                        "summary": "Summary",
+                    }
+                ]
+            },
+            "project 0 url must be https",
+        ),
+        (
+            {"projects": [{"id": "site", "name": "Site", "url": "https://", "summary": "Summary"}]},
+            "project 0 url must be https",
+        ),
+        (
+            {
+                "projects": [
+                    {
+                        "id": "site",
+                        "name": "Site",
+                        "url": "https://example.invalid",
+                        "summary": "Summary",
+                    },
+                    {
+                        "id": "site",
+                        "name": "Other",
+                        "url": "https://other.example.invalid",
+                        "summary": "Other",
+                    },
+                ]
+            },
+            "project 1 duplicates an id",
+        ),
+        (
+            {
+                "projects": [
+                    {
+                        "id": "site",
+                        "name": "Site",
+                        "url": "https://Example.invalid/docs/",
+                        "summary": "Summary",
+                    },
+                    {
+                        "id": "other",
+                        "name": "Other",
+                        "url": "https://example.invalid/docs",
+                        "summary": "Other",
+                    },
+                ]
+            },
+            "project 1 duplicates a url",
+        ),
     ],
 )
 def test_profile_invalid(overrides, message):
@@ -35,6 +143,43 @@ def test_profile_invalid(overrides, message):
     profile = Profile.model_validate(profile_doc(**overrides))
     with pytest.raises(ValueError, match=message):
         profile.validate_document()
+
+
+def test_profile_keeps_project_with_port():
+    """A https project URL with a port is accepted."""
+    profile = Profile.model_validate(
+        profile_doc(
+            projects=[
+                {
+                    "id": "site",
+                    "name": "Site",
+                    "url": "https://example.invalid:8443/docs/",
+                    "summary": "Summary",
+                }
+            ]
+        )
+    )
+    profile.validate_document()
+    assert profile.projects[0].id == "site"
+
+
+def test_apply_to_profile_keeps_projects():
+    """Audience overrides leave project cards on the base profile."""
+    profile = Profile.model_validate(
+        profile_doc(
+            projects=[
+                {
+                    "id": "site",
+                    "name": "Site",
+                    "url": "https://example.invalid",
+                    "summary": "Summary",
+                }
+            ]
+        )
+    )
+    merged = Audience.model_validate(audience_doc()).apply_to_profile(profile)
+    assert merged.projects[0].url == "https://example.invalid"
+    assert profile.projects[0].url == "https://example.invalid"
 
 
 def test_profile_placeholder_allowed_when_flagged():

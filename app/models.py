@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -28,6 +29,15 @@ class FocusArea(BaseModel):
 
     title: str
     detail: str
+
+
+class Project(BaseModel):
+    """A public site the chat may render as a card."""
+
+    id: str
+    name: str
+    url: str
+    summary: str
 
 
 class Links(BaseModel):
@@ -64,6 +74,7 @@ class Profile(BaseModel):
     starters: list[str] = Field(default_factory=list)
     openingMessage: str
     links: Links = Field(default_factory=Links)
+    projects: list[Project] = Field(default_factory=list)
     audience: AudienceMeta | None = None
 
     def validate_document(self) -> None:
@@ -89,6 +100,7 @@ class Profile(BaseModel):
             raise ValueError("profile skills are incomplete")
         if any(not s.strip() for s in self.starters):
             raise ValueError("profile starter is empty")
+        self._validate_projects()
         text = "\n".join(
             [
                 self.name,
@@ -101,10 +113,47 @@ class Profile(BaseModel):
                 *[f"{a.title}\n{a.detail}" for a in self.focusAreas],
                 *self.skills,
                 *self.starters,
+                *[
+                    f"{project.id}\n{project.name}\n{project.url}\n{project.summary}"
+                    for project in self.projects
+                ],
             ]
         )
         if not self.placeholder and "[Placeholder]" in text:
             raise ValueError("profile is marked final but still contains placeholder text")
+
+    def _validate_projects(self) -> None:
+        """Raise `ValueError` when a project card is incomplete or repeated."""
+        seen_ids: set[str] = set()
+        seen_urls: set[str] = set()
+        for index, project in enumerate(self.projects):
+            project_id = project.id.strip()
+            name = project.name.strip()
+            raw_url = project.url.strip()
+            summary = project.summary.strip()
+            if not project_id or not name or not raw_url or not summary:
+                raise ValueError(f"profile project {index} is incomplete")
+            if project_id in seen_ids:
+                raise ValueError(f"profile project {index} duplicates an id")
+            seen_ids.add(project_id)
+            try:
+                canonical = canonical_project_url(raw_url)
+            except ValueError:
+                raise ValueError(f"profile project {index} url must be https") from None
+            if canonical in seen_urls:
+                raise ValueError(f"profile project {index} duplicates a url")
+            seen_urls.add(canonical)
+
+
+def canonical_project_url(raw: str) -> str:
+    """Return the lowercase host (with port) and path, without a trailing slash."""
+    parsed = urlsplit(raw.strip())
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("url must be https")
+    host = parsed.hostname.lower()
+    if parsed.port:
+        host = f"{host}:{parsed.port}"
+    return host + parsed.path.rstrip("/")
 
 
 class Audience(BaseModel):
