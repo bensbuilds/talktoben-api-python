@@ -37,11 +37,22 @@ class Settings(BaseSettings):
     @field_validator("cors_allowed_origin")
     @classmethod
     def reject_wildcard(cls, value: str) -> str:
-        """Require a single explicit CORS origin (never `*`)."""
-        origin = value.strip() or "http://localhost:3000"
-        if origin == "*":
-            raise ValueError("CORS_ALLOWED_ORIGIN must be one explicit origin")
-        return origin
+        """Require explicit CORS origins, comma-separated (never `*`)."""
+        raw = value.strip() or "http://localhost:3000"
+        origins: list[str] = []
+        seen: set[str] = set()
+        for part in raw.split(","):
+            origin = part.strip()
+            if origin == "" or "*" in origin:
+                raise ValueError("CORS_ALLOWED_ORIGIN must be explicit origins")
+            if origin not in seen:
+                seen.add(origin)
+                origins.append(origin)
+        return ",".join(origins)
+
+    def allowed_origins(self) -> frozenset[str]:
+        """Return the exact browser origins allowed to call this API."""
+        return frozenset(self.cors_allowed_origin.split(","))
 
     def resolved_provider(self) -> str:
         """Return the effective chat provider (`openai` or `stub`), validating config."""

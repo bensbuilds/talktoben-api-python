@@ -198,6 +198,19 @@ def test_cors_simple_request_disallowed_origin(client: TestClient):
     assert response.headers["vary"] == "Origin"
 
 
+def test_cors_allows_each_listed_origin(make_client):
+    """Each origin in a comma-separated list is allowed."""
+    with make_client(
+        CORS_ALLOWED_ORIGIN="https://talktoben.ai,https://angular.talktoben.ai"
+    ) as client:
+        first = client.get("/health", headers={"Origin": "https://talktoben.ai"})
+        second = client.get("/health", headers={"Origin": "https://angular.talktoben.ai"})
+        other = client.get("/health", headers={"Origin": "https://evil.example"})
+    assert first.headers["access-control-allow-origin"] == "https://talktoben.ai"
+    assert second.headers["access-control-allow-origin"] == "https://angular.talktoben.ai"
+    assert "access-control-allow-origin" not in other.headers
+
+
 def test_cors_custom_origin(make_client):
     """CORS_ALLOWED_ORIGIN replaces the default origin."""
     with make_client(CORS_ALLOWED_ORIGIN="https://talktoben.ai") as client:
@@ -210,7 +223,7 @@ def test_cors_custom_origin(make_client):
 def test_cors_wildcard_rejected_at_startup(make_client):
     """A wildcard origin prevents the app from starting."""
     with (
-        pytest.raises(ValueError, match="one explicit origin"),
+        pytest.raises(ValueError, match="explicit origin"),
         make_client(CORS_ALLOWED_ORIGIN="*"),
     ):
         pass  # pragma: no cover

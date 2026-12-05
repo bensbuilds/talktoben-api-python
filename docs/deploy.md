@@ -20,7 +20,7 @@ docker build -t talktoben-api-python .
 | Env / secret | Value |
 | --- | --- |
 | `PORT` | `8080` |
-| `CORS_ALLOWED_ORIGIN` | Exact UI origin (`https://python.talktoben.ai`) |
+| `CORS_ALLOWED_ORIGIN` | Comma-separated exact origins. Production is `https://python.talktoben.ai` until an Angular page calls this API. |
 | `CHAT_PROVIDER` | `openai` |
 | `LOG_FORMAT` | `json` |
 | `OPENAI_API_KEY` | Secrets Manager `talktoben/openai` → JSON key `OPENAI_API_KEY` |

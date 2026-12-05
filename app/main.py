@@ -95,12 +95,13 @@ app = FastAPI(title="TalkToBen API", version="0.4.0", lifespan=lifespan)
 
 @app.middleware("http")
 async def single_origin_cors(request: Request, call_next):
-    """Apply single-origin CORS headers and answer preflight requests."""
+    """Apply allowlisted CORS headers and answer preflight requests."""
     settings: Settings = getattr(request.app.state, "settings", None) or get_settings()
+    allowed = settings.allowed_origins()
     if request.method == "OPTIONS":
         origin = request.headers.get("origin", "")
         headers = {"Vary": "Origin"}
-        if origin == settings.cors_allowed_origin:
+        if origin in allowed:
             headers.update(
                 {
                     "Access-Control-Allow-Origin": origin,
@@ -114,7 +115,7 @@ async def single_origin_cors(request: Request, call_next):
     response = await call_next(request)
     response.headers["Vary"] = "Origin"
     origin = request.headers.get("origin", "")
-    if origin == settings.cors_allowed_origin:
+    if origin in allowed:
         response.headers["Access-Control-Allow-Origin"] = origin
     return response
 

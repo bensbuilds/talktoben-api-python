@@ -21,7 +21,7 @@ Full stack steps: [`talktoben-openapi` local-dev](https://github.com/bensbuilds/
 # Requires uv (https://docs.astral.sh/uv/)
 uv sync --extra dev
 $env:CONTENT_DIR = "C:\Repos\talktoben-knowledge"
-$env:CORS_ALLOWED_ORIGIN = "http://localhost:3000"
+$env:CORS_ALLOWED_ORIGIN = "http://localhost:3000,http://127.0.0.1:4200"
 $env:CHAT_PROVIDER = "stub"   # or set OPENAI_API_KEY
 uv run uvicorn app.main:app --reload --port 8080
 ```
