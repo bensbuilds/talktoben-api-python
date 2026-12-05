@@ -22,8 +22,8 @@ env:
   AWS_REGION: us-east-2
   ECR_REPOSITORY: talktoben-api-python
   SERVICE_ARN: arn:aws:ecs:us-east-2:513594860898:service/default/talktoben-api-python
-  # Next.js Python host, plus the Angular page when it calls this API with ?lang=python.
-  CORS_ALLOWED_ORIGIN: https://python.talktoben.ai,https://angular.talktoben.ai
+  # Pages that call this API: Next.js (including the old python host during redirect) and Angular.
+  CORS_ALLOWED_ORIGIN: https://talktoben.ai,https://python.talktoben.ai,https://angular.talktoben.ai
   CONTENT_S3_BUCKET: talktoben-knowledge-513594860898-us-east-2
   # Same VPC wiring as the live Express service (omitting SGs has rolled canaries back).
   EXPRESS_SECURITY_GROUP: sg-0bc264a2dedcd95bf

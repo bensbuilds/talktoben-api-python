@@ -47,6 +47,6 @@ Quality bar: 100% `app/` coverage, 100% docstring coverage, Ruff clean. See `.cu
 
 ## Deploy
 
-Amazon ECS Express Mode. Public API: `https://api.python.talktoben.ai`. The site at `https://python.talktoben.ai` is the same Next.js image as talktoben.ai, and that host calls this API. `https://angular.talktoben.ai/?lang=python` calls this API too. `https://talktoben.ai` stays on the Go API at `https://api.talktoben.ai`.
+Amazon ECS Express Mode. Public API: `https://api.python.talktoben.ai`. `https://talktoben.ai/?backend=python` and `https://angular.talktoben.ai/?backend=python` call this API. `https://python.talktoben.ai` redirects to the Next.js page with that query. `https://talktoben.ai` without the query stays on the Go API at `https://api.talktoben.ai`.
 
 See [`docs/deploy.md`](docs/deploy.md). The Express hostname in that doc is a rollback fallback. A push that only changes Markdown or `.cursor/` skips the rollout.
