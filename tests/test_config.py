@@ -15,8 +15,12 @@ def make(**kwargs) -> Settings:
 
 def test_cors_wildcard_rejected():
     """`*` is never an acceptable CORS origin."""
-    with pytest.raises(ValidationError, match="one explicit origin"):
+    with pytest.raises(ValidationError, match="explicit origin"):
         make(cors_allowed_origin="*")
+    with pytest.raises(ValidationError, match="explicit origin"):
+        make(cors_allowed_origin="https://talktoben.ai,*")
+    with pytest.raises(ValidationError, match="explicit origin"):
+        make(cors_allowed_origin="https://talktoben.ai,")
 
 
 def test_cors_blank_defaults_to_localhost():
@@ -27,6 +31,13 @@ def test_cors_blank_defaults_to_localhost():
 def test_cors_origin_is_trimmed():
     """Surrounding whitespace is stripped from the origin."""
     assert make(cors_allowed_origin=" https://x.test ").cors_allowed_origin == "https://x.test"
+
+
+def test_cors_joins_distinct_origins():
+    """A comma-separated list keeps each distinct origin."""
+    settings = make(cors_allowed_origin=" https://a.test, https://b.test,https://a.test ")
+    assert settings.cors_allowed_origin == "https://a.test,https://b.test"
+    assert settings.allowed_origins() == frozenset({"https://a.test", "https://b.test"})
 
 
 def test_provider_auto_selects_stub_without_key():
