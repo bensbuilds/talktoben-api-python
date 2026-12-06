@@ -115,7 +115,9 @@ def test_with_audience_guidance():
     prompt = with_audience_guidance("base prompt\n", audience)
     assert prompt.startswith("base prompt\n\n# Audience overlay")
     assert "Example Co (Example recruiter)" in prompt
-    assert prompt.endswith("Focus on APIs.\n")
+    assert "Focus on APIs." in prompt
+    assert "Do not give the unscoped site-wide version of a career answer." in prompt
+    assert prompt.rstrip().endswith("do not make the side project the main story.")
 
 
 # --- directory loader ------------------------------------------------------
