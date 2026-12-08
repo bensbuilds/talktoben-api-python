@@ -20,7 +20,7 @@ docker build -t talktoben-api-python .
 | Env / secret | Value |
 | --- | --- |
 | `PORT` | `8080` |
-| `CORS_ALLOWED_ORIGIN` | Comma-separated exact origins. Production allows `https://talktoben.ai`, `https://python.talktoben.ai`, and `https://angular.talktoben.ai`. The pages call this API with `?backend=python`. |
+| `CORS_ALLOWED_ORIGIN` | Comma-separated exact origins. Production allows `https://talktoben.ai`, `https://python.talktoben.ai`, `https://angular.talktoben.ai`, and `https://docs.talktoben.ai`. The pages call this API with `?backend=python`. The API reference sends Test Request from `https://docs.talktoben.ai`. |
 | `CHAT_PROVIDER` | `openai` |
 | `LOG_FORMAT` | `json` |
 | `OPENAI_API_KEY` | Secrets Manager `talktoben/openai` → JSON key `OPENAI_API_KEY` |
