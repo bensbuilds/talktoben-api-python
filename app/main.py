@@ -90,7 +90,16 @@ async def lifespan(app: FastAPI):
             watcher.cancel()
 
 
-app = FastAPI(title="TalkToBen API", version="0.4.0", lifespan=lifespan)
+# Leave FastAPI's generated schema and UIs unmounted. They describe these
+# Python models, while the Go API serves only the routes in openapi.yaml.
+app = FastAPI(
+    title="TalkToBen API",
+    version="0.4.0",
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 
 @app.middleware("http")

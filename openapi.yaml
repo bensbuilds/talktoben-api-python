@@ -16,10 +16,12 @@ info:
     When a visitor clicks Ask Ben, POST /api/ask-ben appends the question
     (and AI reply) to a local JSONL log and optionally POSTs to ASK_BEN_WEBHOOK_URL.
 servers:
+  - url: https://api.talktoben.ai
+    description: Production (Go)
+  - url: https://api.python.talktoben.ai
+    description: Production (Python)
   - url: http://localhost:8080
     description: Local development
-  - url: https://api.talktoben.ai
-    description: Production
 paths:
   /health:
     get:
