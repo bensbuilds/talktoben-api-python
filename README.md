@@ -2,7 +2,7 @@
 
 FastAPI implementation of the TalkToBen HTTP API. Same contract and content layout as the Go reference — do not fork the knowledge store.
 
-**Contract:** [`talktoben-openapi`](https://github.com/bensbuilds/talktoben-openapi) (vendored [`openapi.yaml`](openapi.yaml); CI checks drift)  
+**Contract:** [`talktoben-openapi`](https://github.com/bensbuilds/talktoben-openapi) (vendored [`openapi.yaml`](openapi.yaml); CI checks drift). The process does not serve FastAPI's `/docs`, `/redoc`, or `/openapi.json`. Those defaults describe the Python models, not this file. The Go API does not serve them either.  
 **UI:** [`talktoben.ai`](https://github.com/bensbuilds/talktoben.ai)  
 **Go reference:** [`talktoben-api-go`](https://github.com/bensbuilds/talktoben-api-go)  
 **Content:** private `talktoben-knowledge` → S3 / `CONTENT_DIR`

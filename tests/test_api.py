@@ -257,6 +257,14 @@ def test_unknown_route_returns_404(client: TestClient):
     assert client.get("/nope").status_code == 404
 
 
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_generated_schema_routes_are_not_served(client: TestClient, path: str):
+    """The public host does not advertise FastAPI's generated schema or docs UIs."""
+    response = client.get(path)
+    assert response.status_code == 404
+    assert response.json() == {"error": "Not Found"}
+
+
 # --- ask-ben ---------------------------------------------------------------
 
 
