@@ -15,6 +15,10 @@ info:
 
     When a visitor clicks Ask Ben, POST /api/ask-ben appends the question
     (and AI reply) to a local JSONL log and optionally POSTs to ASK_BEN_WEBHOOK_URL.
+
+    Chat allows 10 calls per minute and 30 per five minutes per client address.
+    Ask Ben allows 3 per hour. A limited call returns 429. The address is the
+    last hop of X-Forwarded-For (the Express load balancer appends it).
 servers:
   - url: https://api.talktoben.ai
     description: Production (Go)
@@ -85,6 +89,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "429":
+          description: This address has sent too many Ask Ben requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           description: Could not persist the question.
           content:
@@ -141,6 +151,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "413":
           description: The request body is too large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: This address has sent too many chat requests.
           content:
             application/json:
               schema:

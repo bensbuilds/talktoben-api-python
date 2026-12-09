@@ -25,6 +25,7 @@ env:
   # Pages that call this API: Next.js (including the old python host during redirect) and Angular.
   CORS_ALLOWED_ORIGIN: https://talktoben.ai,https://python.talktoben.ai,https://angular.talktoben.ai,https://docs.talktoben.ai
   CONTENT_S3_BUCKET: talktoben-knowledge-513594860898-us-east-2
+  RATE_LIMIT_TABLE: talktoben-rate-limit
   # Same VPC wiring as the live Express service (omitting SGs has rolled canaries back).
   EXPRESS_SECURITY_GROUP: sg-0bc264a2dedcd95bf
   EXPRESS_SUBNETS: subnet-0de764fff14b4ab39,subnet-0e07b1ec99fa146d0,subnet-05af776426ae17152
@@ -93,7 +94,8 @@ jobs:
               {"name": "AWS_REGION", "value": "${{ env.AWS_REGION }}"},
               {"name": "CONTENT_S3_BUCKET", "value": "$CONTENT_S3_BUCKET"},
               {"name": "CORS_ALLOWED_ORIGIN", "value": "$CORS_ALLOWED_ORIGIN"},
-              {"name": "CONTENT_REVISION", "value": "$CONTENT_REVISION"}
+              {"name": "CONTENT_REVISION", "value": "$CONTENT_REVISION"},
+              {"name": "RATE_LIMIT_TABLE", "value": "$RATE_LIMIT_TABLE"}
             ],
             "secrets": [
               {

@@ -28,6 +28,7 @@ ENV_KEYS = (
     "CONTENT_S3_BUCKET",
     "CONTENT_DIR",
     "AWS_REGION",
+    "RATE_LIMIT_TABLE",
 )
 
 
