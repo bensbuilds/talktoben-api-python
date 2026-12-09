@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     # How often a running API checks the S3 manifest for a new content revision.
     content_poll_seconds: int = Field(default=60, ge=10, le=3600)
     aws_region: str = DEFAULT_AWS_REGION
+    rate_limit_table: str = ""
 
     @field_validator("cors_allowed_origin")
     @classmethod

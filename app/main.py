@@ -23,6 +23,7 @@ from app.content import load_content
 from app.content.loader import Bundle
 from app.content.store import ContentStore, watch
 from app.models import AskBenRequest, AskBenResponse, ChatRequest, ErrorBody, Health, Profile
+from app.ratelimit import ROUTE_ASK_BEN, ROUTE_CHAT, RateLimitError, build_limiter, client_ip
 
 logger = logging.getLogger("talktoben")
 
@@ -65,12 +66,14 @@ async def lifespan(app: FastAPI):
     app.state.settings = settings
     app.state.content = store
     app.state.completer = completer
+    app.state.limiter = build_limiter(settings.rate_limit_table, settings.aws_region)
     logger.info(
-        "ready provider=%s content=%s revision=%s audiences=%s",
+        "ready provider=%s content=%s revision=%s audiences=%s rate_limit=%s",
         provider,
         bundle.source,
         bundle.revision,
         len(bundle.audiences),
+        settings.rate_limit_table.strip() or "memory",
     )
     watcher = None
     bucket = settings.content_s3_bucket.strip()
@@ -154,12 +157,13 @@ def get_profile(for_: str | None = Query(default=None, alias="for")) -> Profile:
 
 
 @app.post("/api/chat")
-async def post_chat(req: ChatRequest) -> StreamingResponse:
+async def post_chat(req: ChatRequest, request: Request) -> StreamingResponse:
     """Validate the transcript and stream the reply as server-sent events."""
     try:
         validate_chat_request(req)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _enforce_rate_limit(request, ROUTE_CHAT, fail_closed=False)
 
     bundle: Bundle = app.state.content.current
     audience = bundle.lookup_audience(req.audience)
@@ -193,7 +197,7 @@ async def post_chat(req: ChatRequest) -> StreamingResponse:
 
 
 @app.post("/api/ask-ben", status_code=202, response_model=AskBenResponse)
-async def post_ask_ben(req: AskBenRequest) -> AskBenResponse:
+async def post_ask_ben(req: AskBenRequest, request: Request) -> AskBenResponse:
     """Record a question for the real Ben."""
     settings: Settings = app.state.settings
     question = req.question.strip()
@@ -201,6 +205,7 @@ async def post_ask_ben(req: AskBenRequest) -> AskBenResponse:
         raise HTTPException(status_code=400, detail="question is required")
     if len(question) > 4000:
         raise HTTPException(status_code=400, detail="question is too long")
+    _enforce_rate_limit(request, ROUTE_ASK_BEN, fail_closed=True)
     reply = req.reply.strip()[:8000]
     entry = {
         "id": uuid.uuid4().hex,
@@ -235,6 +240,32 @@ async def http_error_handler(_request: Request, exc: StarletteHTTPException):
         content=ErrorBody(error=detail).model_dump(),
         headers=exc.headers,
     )
+
+
+def _enforce_rate_limit(request: Request, route: str, *, fail_closed: bool) -> None:
+    """Stop the caller when their window is exhausted.
+
+    A counter outage stops Ask Ben. Chat continues so a store blip does not take
+    the conversation down; the OpenAI project cap still bounds spend.
+    """
+    ip = client_ip(request.headers.get("x-forwarded-for", ""), _remote_host(request))
+    try:
+        allowed = app.state.limiter.allow(ip, route)
+    except RateLimitError:
+        logger.warning("rate limit unavailable route=%s", route, exc_info=True)
+        if fail_closed:
+            raise HTTPException(status_code=503, detail="rate limit is unavailable") from None
+        return
+    if not allowed:
+        logger.warning("rate limit exceeded route=%s ip=%s", route, ip)
+        raise HTTPException(status_code=429, detail="too many requests")
+
+
+def _remote_host(request: Request) -> str:
+    """Return the direct peer address, or an empty string when it is unknown."""
+    if request.client is not None and request.client.host:
+        return request.client.host
+    return ""
 
 
 def _append_jsonl(path: str, entry: dict) -> None:

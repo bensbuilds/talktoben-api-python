@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.chat.providers import OpenAICompleter, StubCompleter
+from app.ratelimit import DynamoLimiter
 from tests.helpers import read_jsonl
 
 ORIGIN = "http://localhost:3000"
@@ -442,3 +443,86 @@ def test_run_invokes_uvicorn(monkeypatch: pytest.MonkeyPatch):
     main.run()
     assert captured["args"] == ("app.main:app",)
     assert captured["kwargs"] == {"host": "127.0.0.1", "port": 9123, "reload": False}
+
+
+def test_lifespan_records_the_rate_limit_table(make_client, monkeypatch: pytest.MonkeyPatch):
+    """A configured table name is the shared counter, not the in-process fallback."""
+    monkeypatch.setattr("app.ratelimit.boto3.client", lambda *args, **kwargs: object())
+    with make_client(RATE_LIMIT_TABLE="talktoben-rate-limit") as client:
+        assert client.get("/health").status_code == 200
+        assert isinstance(client.app.state.limiter, DynamoLimiter)
+
+
+def test_chat_rate_limit_is_per_address(client: TestClient):
+    """The eleventh chat from one address waits, and a different address does not."""
+    headers = {"X-Forwarded-For": "198.51.100.1, 203.0.113.8"}
+    for _ in range(10):
+        assert client.post("/api/chat", json=chat_body(), headers=headers).status_code == 200
+    blocked = client.post("/api/chat", json=chat_body(), headers=headers)
+    assert blocked.status_code == 429
+    assert blocked.json() == {"error": "too many requests"}
+    other = client.post(
+        "/api/chat",
+        json=chat_body(),
+        headers={"X-Forwarded-For": "203.0.113.9"},
+    )
+    assert other.status_code == 200
+
+
+def test_chat_continues_when_the_counter_is_down(client: TestClient):
+    """A counter outage does not fail the chat turn."""
+
+    class Down:
+        """Counter that cannot be reached."""
+
+        def allow(self, caller_ip: str, route: str) -> bool:
+            """Raise the outage the handler treats as fail-open for chat."""
+            raise main.RateLimitError("down")
+
+    client.app.state.limiter = Down()
+    assert client.post("/api/chat", json=chat_body()).status_code == 200
+
+
+def test_ask_ben_rate_limit_and_outage(client: TestClient, log_dir: Path):
+    """Ask Ben stops at three an hour and refuses the call when the counter is down."""
+    for _ in range(3):
+        assert client.post("/api/ask-ben", json={"question": "q?"}).status_code == 202
+    blocked = client.post("/api/ask-ben", json={"question": "q?"})
+    assert blocked.status_code == 429
+    assert len(read_jsonl(log_dir / "ask-ben.jsonl")) == 3
+
+    class Down:
+        """Counter that cannot be reached."""
+
+        def allow(self, caller_ip: str, route: str) -> bool:
+            """Raise the outage the handler treats as fail-closed for Ask Ben."""
+            raise main.RateLimitError("down")
+
+    client.app.state.limiter = Down()
+    down = client.post("/api/ask-ben", json={"question": "q?"})
+    assert down.status_code == 503
+    assert down.json()["error"] == "rate limit is unavailable"
+
+
+def test_remote_host_when_the_peer_is_missing():
+    """A request with no peer address does not invent one."""
+    from starlette.requests import Request
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/",
+        "raw_path": b"/",
+        "query_string": b"",
+        "headers": [],
+        "client": None,
+        "server": ("test", 80),
+    }
+    assert main._remote_host(Request(scope)) == ""
+    scope["client"] = ("", 0)
+    assert main._remote_host(Request(scope)) == ""
+    scope["client"] = ("127.0.0.1", 9)
+    assert main._remote_host(Request(scope)) == "127.0.0.1"
