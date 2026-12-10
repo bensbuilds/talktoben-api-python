@@ -58,6 +58,11 @@ def log_dir(tmp_path: Path) -> Path:
     return tmp_path / "logs"
 
 
+def _fixture_posting(_url: str) -> str:
+    """Posting HTML used by the test client so contract cases do not fetch the network."""
+    return "<title>Senior Backend Engineer @ Example.com</title><p>" + ("systems " * 30) + "</p>"
+
+
 @pytest.fixture()
 def make_client(
     content_dir: Path, log_dir: Path, monkeypatch: pytest.MonkeyPatch
@@ -78,6 +83,7 @@ def make_client(
         from app.main import app
 
         with TestClient(app) as test_client:
+            app.state.fetch_posting = _fixture_posting
             yield test_client
 
     return _make

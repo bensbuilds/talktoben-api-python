@@ -49,4 +49,4 @@ Quality bar: 100% `app/` coverage, 100% docstring coverage, Ruff clean. See `.cu
 
 Amazon ECS Express Mode. Public API: `https://api.python.talktoben.ai`. `https://talktoben.ai/?backend=python` and `https://angular.talktoben.ai/?backend=python` call this API. `https://python.talktoben.ai` redirects to the Next.js page with that query. `https://talktoben.ai` without the query stays on the Go API at `https://api.talktoben.ai`.
 
-See [`docs/deploy.md`](docs/deploy.md). The Express hostname in that doc is a rollback fallback. A push that only changes Markdown or `.cursor/` skips the rollout. `RATE_LIMIT_TABLE` names the DynamoDB counter shared with the Go API. Empty uses the same limits in memory.
+See [`docs/deploy.md`](docs/deploy.md). The Express hostname in that doc is a rollback fallback. A push that only changes Markdown or `.cursor/` skips the rollout. `RATE_LIMIT_TABLE` names the DynamoDB counter shared with the Go API. Empty uses the same limits in memory (10 chats/minute, 30 chats/5 minutes, 3 Ask Ben/hour, 5 role overlays/hour).

@@ -31,6 +31,8 @@ def test_response_matches_contract(case: schemathesis.Case, client: TestClient) 
     # JSON Schema cannot express alternating chat roles or non-whitespace-only
     # questions, so positive-data acceptance is excluded on the two POST routes.
     excluded = (
-        [positive_data_acceptance] if case.operation.path in {"/api/chat", "/api/ask-ben"} else None
+        [positive_data_acceptance]
+        if case.operation.path in {"/api/chat", "/api/ask-ben", "/api/role-overlays"}
+        else None
     )
     case.validate_response(response, excluded_checks=excluded)

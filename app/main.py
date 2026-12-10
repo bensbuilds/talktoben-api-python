@@ -23,7 +23,22 @@ from app.content import load_content
 from app.content.loader import Bundle
 from app.content.store import ContentStore, watch
 from app.models import AskBenRequest, AskBenResponse, ChatRequest, ErrorBody, Health, Profile
-from app.ratelimit import ROUTE_ASK_BEN, ROUTE_CHAT, RateLimitError, build_limiter, client_ip
+from app.ratelimit import (
+    ROUTE_ASK_BEN,
+    ROUTE_CHAT,
+    ROUTE_ROLE_OVERLAY,
+    RateLimitError,
+    build_limiter,
+    client_ip,
+)
+from app.roleoverlay import (
+    FETCH_FAILED,
+    OverlayStore,
+    RoleOverlayError,
+    canonical_url,
+    create_overlay,
+    fetch_posting,
+)
 
 logger = logging.getLogger("talktoben")
 
@@ -52,6 +67,7 @@ async def lifespan(app: FastAPI):
         content_dir=settings.content_dir,
     )
     store = ContentStore(bundle)
+    overlays = OverlayStore()
     provider = settings.resolved_provider()
     completer: OpenAICompleter | StubCompleter
     if provider == "openai":
@@ -60,12 +76,15 @@ async def lifespan(app: FastAPI):
             model=settings.openai_model,
             max_output_tokens=settings.openai_max_output_tokens,
             content=store,
+            overlays=overlays,
         )
     else:
         completer = StubCompleter()
     app.state.settings = settings
     app.state.content = store
     app.state.completer = completer
+    app.state.overlays = overlays
+    app.state.fetch_posting = fetch_posting
     app.state.limiter = build_limiter(settings.rate_limit_table, settings.aws_region)
     logger.info(
         "ready provider=%s content=%s revision=%s audiences=%s rate_limit=%s",
@@ -132,11 +151,22 @@ async def single_origin_cors(request: Request, call_next):
     return response
 
 
+def _resolve_audience(bundle: Bundle, audience_id: str | None):
+    """Return a curated audience, else a generated role overlay."""
+    audience = bundle.lookup_audience(audience_id)
+    if audience is not None:
+        return audience
+    overlays: OverlayStore | None = getattr(app.state, "overlays", None)
+    if overlays is None:
+        return None
+    return overlays.lookup(audience_id)
+
+
 def _profile_for(bundle: Bundle, audience_id: str | None) -> Profile:
     """Return the profile, merged with the audience overlay when one matches."""
     doc = bundle.profile.model_copy(deep=True)
     doc.audience = None
-    audience = bundle.lookup_audience(audience_id)
+    audience = _resolve_audience(bundle, audience_id)
     if not audience:
         return doc
     merged = audience.apply_to_profile(doc)
@@ -156,6 +186,45 @@ def get_profile(for_: str | None = Query(default=None, alias="for")) -> Profile:
     return _profile_for(app.state.content.current, for_)
 
 
+@app.post("/api/role-overlays")
+async def post_role_overlay(request: Request) -> StreamingResponse:
+    """Read a job posting and stream progress while the overlay is stored."""
+    raw = await request.body()
+    if len(raw) > 8192:
+        raise HTTPException(status_code=413, detail="request body is too large")
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail="request body must be JSON with a url") from exc
+    if (
+        not isinstance(payload, dict)
+        or set(payload) != {"url"}
+        or not isinstance(payload.get("url"), str)
+    ):
+        raise HTTPException(status_code=400, detail="request body must be JSON with a url")
+    try:
+        canonical = canonical_url(payload["url"])
+    except RoleOverlayError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _enforce_rate_limit(request, ROUTE_ROLE_OVERLAY, fail_closed=True)
+
+    def events():
+        """Yield SSE frames for this posting."""
+        try:
+            for event, data in create_overlay(
+                canonical, app.state.fetch_posting, app.state.overlays
+            ):
+                yield sse_pack(event, data)
+        except RoleOverlayError as exc:
+            logger.warning("role overlay failed")
+            yield sse_pack("error", {"error": str(exc)})
+        except Exception:
+            logger.exception("role overlay failed")
+            yield sse_pack("error", {"error": FETCH_FAILED})
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
 @app.post("/api/chat")
 async def post_chat(req: ChatRequest, request: Request) -> StreamingResponse:
     """Validate the transcript and stream the reply as server-sent events."""
@@ -166,7 +235,7 @@ async def post_chat(req: ChatRequest, request: Request) -> StreamingResponse:
     _enforce_rate_limit(request, ROUTE_CHAT, fail_closed=False)
 
     bundle: Bundle = app.state.content.current
-    audience = bundle.lookup_audience(req.audience)
+    audience = _resolve_audience(bundle, req.audience)
     audience_id = audience.id if audience else ""
     # Best-effort, same as the Go API: a missing or read-only log must not fail the reply.
     # The image runs as nobody and cannot create directories under root-owned /app.

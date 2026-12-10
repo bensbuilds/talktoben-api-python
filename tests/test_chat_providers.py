@@ -255,3 +255,30 @@ async def test_openai_unknown_audience_uses_base_prompt(content_dir: Path, fake_
     await collect(completer.stream([ChatMessage(role="user", content="Hi")], "nobody"))
     system = fake_openai.instances[0].calls[0]["messages"][0]["content"]
     assert "# Audience overlay" not in system
+
+
+async def test_openai_uses_a_generated_role_overlay(content_dir: Path, fake_openai):
+    """A role overlay is appended when the curated catalog does not have that id."""
+    from app.models import Audience
+    from app.roleoverlay import OverlayStore
+
+    overlays = OverlayStore()
+    overlays.put(
+        Audience(
+            id="role-abc",
+            label="Example — Role",
+            company="Example",
+            openingMessage="Hi",
+            guidance="Focus on APIs.",
+        )
+    )
+    completer = OpenAICompleter(
+        api_key="sk-test",
+        model="m",
+        max_output_tokens=20,
+        content=ContentStore(load_dir(content_dir)),
+        overlays=overlays,
+    )
+    await collect(completer.stream([ChatMessage(role="user", content="Hi")], "role-abc"))
+    system = fake_openai.instances[0].calls[0]["messages"][0]["content"]
+    assert "Focus on APIs." in system

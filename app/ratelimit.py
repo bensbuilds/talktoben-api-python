@@ -15,12 +15,14 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 ROUTE_CHAT = "chat"
 ROUTE_ASK_BEN = "ask-ben"
+ROUTE_ROLE_OVERLAY = "role-overlay"
 
 # Chat windows match the WAF rules. Ask Ben is tighter here because WAF cannot
 # count fewer than 10 requests in a window.
 _WINDOWS: dict[str, tuple[tuple[int, int], ...]] = {
     ROUTE_CHAT: ((60, 10), (300, 30)),
     ROUTE_ASK_BEN: ((3600, 3),),
+    ROUTE_ROLE_OVERLAY: ((3600, 5),),
 }
 
 

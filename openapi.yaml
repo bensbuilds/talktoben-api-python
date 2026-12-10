@@ -17,8 +17,9 @@ info:
     (and AI reply) to a local JSONL log and optionally POSTs to ASK_BEN_WEBHOOK_URL.
 
     Chat allows 10 calls per minute and 30 per five minutes per client address.
-    Ask Ben allows 3 per hour. A limited call returns 429. The address is the
-    last hop of X-Forwarded-For (the Express load balancer appends it).
+    Ask Ben allows 3 per hour. Creating a role overlay allows 5 per hour.
+    A limited call returns 429. The address is the last hop of X-Forwarded-For
+    (the Express load balancer appends it).
 servers:
   - url: https://api.talktoben.ai
     description: Production (Go)
@@ -62,6 +63,66 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Profile"
+  /api/role-overlays:
+    post:
+      operationId: postRoleOverlay
+      summary: Create a role overlay from a job posting URL
+      description: |
+        Fetches a public https job posting and stores an audience overlay that
+        re-ranks approved facts for that role. The response is `text/event-stream`:
+
+        - `progress` with `{"step":"check|fetch|read|write|saved","label":"..."}`
+        - `done` with `{"id":"...","label":"...","company":"..."}`
+        - `error` with `{"error":"..."}`
+
+        `id` works as `GET /api/profile?for=` and as `audience` on `POST /api/chat`.
+        The same URL returns the saved overlay. Five calls per hour per client address.
+        An invalid URL returns 400 before the stream starts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleOverlayRequest"
+      responses:
+        "200":
+          description: SSE progress, then the overlay id or an error event.
+          content:
+            text/event-stream:
+              schema:
+                type: object
+                required: [event, data]
+                properties:
+                  event:
+                    type: string
+                    enum: [progress, done, error]
+                  data:
+                    type: string
+                    description: JSON payload for the event.
+        "400":
+          description: The URL or JSON body is invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: The request body is too large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: This address has created too many role overlays.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: The rate limit counter is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/ask-ben:
     post:
       operationId: postAskBen
@@ -294,6 +355,15 @@ components:
         summary:
           type: string
           description: One-line summary from the approved notes.
+    RoleOverlayRequest:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          type: string
+          maxLength: 2000
+          description: Absolute https URL of a public job posting.
     ChatRequest:
       type: object
       additionalProperties: false

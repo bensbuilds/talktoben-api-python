@@ -526,3 +526,92 @@ def test_remote_host_when_the_peer_is_missing():
     assert main._remote_host(Request(scope)) == ""
     scope["client"] = ("127.0.0.1", 9)
     assert main._remote_host(Request(scope)) == "127.0.0.1"
+
+
+OWNER = "https://www.owner.com/careers/role?=0b373b8f-ca11-4a4a-ad68-76ffd79a35d6"
+
+
+def test_role_overlay_streams_progress_and_profile(client: TestClient):
+    """A posting URL becomes an audience the profile and chat can load."""
+    with client.stream("POST", "/api/role-overlays", json={"url": OWNER}) as response:
+        assert response.status_code == 200
+        body = "".join(response.iter_text())
+    assert "event: done" in body
+    assert "role-0e3663d616e3abbc" in body
+    with client.stream("POST", "/api/role-overlays", json={"url": OWNER}) as again:
+        saved = "".join(again.iter_text())
+    assert "Using the saved overlay" in saved
+    profile = client.get("/api/profile", params={"for": "role-0e3663d616e3abbc"})
+    assert profile.json()["audience"]["company"] == "Example.com"
+    chat = stream_chat(client, chat_body(audience="role-0e3663d616e3abbc"))
+    assert "role-0e3663d616e3abbc" in chat
+    curated = client.get("/api/profile", params={"for": "example"}).json()
+    assert curated["audience"]["company"] == "Example Co"
+
+
+def test_role_overlay_rejects_bad_requests(client: TestClient):
+    """Invalid JSON, extra fields, and unsafe URLs fail before the stream starts."""
+    assert client.post("/api/role-overlays", content=b"{").status_code == 400
+    assert (
+        client.post("/api/role-overlays", json={"url": "https://x", "extra": 1}).status_code == 400
+    )
+    assert client.post("/api/role-overlays", json={"url": 1}).status_code == 400
+    assert client.post("/api/role-overlays", json={"url": "http://example.com"}).status_code == 400
+    assert (
+        client.post("/api/role-overlays", content=b'{"url":"' + b"x" * 9000 + b'"}').status_code
+        == 413
+    )
+
+
+def test_role_overlay_reports_fetch_failures(client: TestClient):
+    """A failed or empty posting becomes an SSE error, including unexpected exceptions."""
+    from app.roleoverlay import FETCH_FAILED, RoleOverlayError
+
+    client.app.state.fetch_posting = lambda _url: (_ for _ in ()).throw(
+        RoleOverlayError(FETCH_FAILED)
+    )
+    with client.stream(
+        "POST", "/api/role-overlays", json={"url": "https://example.com/jobs/1"}
+    ) as response:
+        assert FETCH_FAILED in "".join(response.iter_text())
+    client.app.state.fetch_posting = lambda _url: (_ for _ in ()).throw(RuntimeError("boom"))
+    with client.stream(
+        "POST", "/api/role-overlays", json={"url": "https://example.com/jobs/2"}
+    ) as response:
+        assert FETCH_FAILED in "".join(response.iter_text())
+    client.app.state.overlays = None
+    missing = client.get("/api/profile", params={"for": "role-missing"})
+    assert "audience" not in missing.json()
+
+
+def test_role_overlay_hides_unexpected_generator_errors(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    """An unexpected failure inside the generator is still a safe SSE error."""
+
+    def boom(*_args):
+        raise RuntimeError("boom")
+        yield None
+
+    monkeypatch.setattr(main, "create_overlay", boom)
+    with client.stream(
+        "POST", "/api/role-overlays", json={"url": "https://example.com/jobs/9"}
+    ) as response:
+        assert "the posting could not be fetched" in "".join(response.iter_text())
+
+
+def test_role_overlay_rate_limit(client: TestClient):
+    """The sixth create in an hour is refused, and a counter outage is 503."""
+
+    class Down:
+        def allow(self, _ip: str, _route: str) -> bool:
+            raise main.RateLimitError("down")
+
+    for i in range(5):
+        response = client.post("/api/role-overlays", json={"url": f"https://example.com/jobs/{i}"})
+        assert response.status_code == 200
+    blocked = client.post("/api/role-overlays", json={"url": "https://example.com/jobs/z"})
+    assert blocked.status_code == 429
+    client.app.state.limiter = Down()
+    down = client.post("/api/role-overlays", json={"url": "https://example.com/jobs/y"})
+    assert down.status_code == 503
