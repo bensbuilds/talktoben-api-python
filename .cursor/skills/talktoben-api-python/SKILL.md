@@ -42,7 +42,7 @@ uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=100
 
 ## Docs
 
-Update `README.md` in the same change when hosts, CI, or deploy facts change. Public URLs are `https://api.python.talktoben.ai` and `https://python.talktoben.ai`. The Express hostname is a rollback fallback in `docs/deploy.md`. The CI blurb includes the contract job that checks responses against `openapi.yaml`. A job with `continue-on-error` is report-only. If visitor-facing storage or routes change, also update `talktoben.ai` `components/under-the-hood.tsx` and `talktoben-knowledge` `knowledge/site.md`. Follow `portfolio-docs` for the full map.
+Update `README.md` in the same change when hosts, CI, or deploy facts change. The public URL is `https://api.python.talktoben.ai`. Pages call it with `?backend=python` on `https://talktoben.ai` and `https://angular.talktoben.ai`. The Express hostname is a rollback fallback in `docs/deploy.md`. The CI blurb includes the contract job that checks responses against `openapi.yaml`. A job with `continue-on-error` is report-only. If visitor-facing storage or routes change, also update `talktoben.ai` `components/under-the-hood.tsx` and `talktoben-knowledge` `knowledge/site.md`. Follow `portfolio-docs` for the full map.
 
 ## Related
 
