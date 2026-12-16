@@ -31,6 +31,13 @@ logger = logging.getLogger("talktoben")
 # requests could otherwise interleave their lines.
 _jsonl_lock = threading.Lock()
 
+_SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
 
 def _setup_logging(settings: Settings) -> None:
     """Configure root logging from settings."""
@@ -112,7 +119,7 @@ async def single_origin_cors(request: Request, call_next):
     allowed = settings.allowed_origins()
     if request.method == "OPTIONS":
         origin = request.headers.get("origin", "")
-        headers = {"Vary": "Origin"}
+        headers = {"Vary": "Origin", **_SECURITY_HEADERS}
         if origin in allowed:
             headers.update(
                 {
@@ -126,6 +133,7 @@ async def single_origin_cors(request: Request, call_next):
 
     response = await call_next(request)
     response.headers["Vary"] = "Origin"
+    response.headers.update(_SECURITY_HEADERS)
     origin = request.headers.get("origin", "")
     if origin in allowed:
         response.headers["Access-Control-Allow-Origin"] = origin
