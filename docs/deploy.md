@@ -15,6 +15,8 @@ Optional second language backend. Same OpenAPI + S3 content as [`talktoben-api-g
 docker build -t talktoben-api-python .
 ```
 
+The image uses `public.ecr.aws/docker/library/python:3.12-slim-bookworm`, the ECR Public copy of the official Python image. GitHub-hosted runners get `401 Unauthorized` when they pull that tag anonymously from Docker Hub.
+
 ## Runtime env / secrets
 
 | Env / secret | Value |

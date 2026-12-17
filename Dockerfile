@@ -1,12 +1,14 @@
 # TalkToBen FastAPI — same OpenAPI contract as talktoben-api-go.
 # Content loads at runtime from S3 or CONTENT_DIR (private talktoben-knowledge).
-FROM python:3.12-slim-bookworm AS build
+# ECR Public mirrors the official image. Anonymous Docker Hub pulls return 401
+# on GitHub-hosted runners.
+FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm AS build
 WORKDIR /src
 COPY pyproject.toml README.md ./
 COPY app ./app
 RUN pip install --no-cache-dir .
 
-FROM python:3.12-slim-bookworm
+FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm
 WORKDIR /app
 ENV PORT=8080
 ENV LOG_FORMAT=json
